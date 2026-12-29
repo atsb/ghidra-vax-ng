@@ -1,0 +1,1676 @@
+# Complete DEC VAX Instruction Set (all 248 valid 1-byte + 2-byte 0xFD/0xFE opcodes)
+# Every instruction seeds pc_off=1 (or 2 for 2-byte opcodes) so per-operand
+# PC-relative addressing works cleanly on stock Ghidra with zero core patches.
+
+#=========================================================================
+# Integer Arithmetic and Logical Instructions
+#=========================================================================
+
+:ADAWI eaw_1, eaw_2 is opcode=0x58; eaw_1; eaw_2 [ pc_off = 1; ] {
+    local a:2 = eaw_1;
+    local b:2 = eaw_2;
+    addflags(b, a);
+    local res:2 = b + a;
+    eaw_2 = res;
+    resflags(res);
+}
+
+:ADDB2 eab_1, eab_2 is opcode=0x80; eab_1; eab_2 [ pc_off = 1; ] {
+    local a:1 = eab_1;
+    local b:1 = eab_2;
+    addflags(b, a);
+    local res:1 = b + a;
+    eab_2 = res;
+    resflags(res);
+}
+:ADDB3 eab_1, eab_2, eab_3 is opcode=0x81; eab_1; eab_2; eab_3 [ pc_off = 1; ] {
+    local a:1 = eab_1;
+    local b:1 = eab_2;
+    addflags(a, b);
+    local res:1 = a + b;
+    eab_3 = res;
+    resflags(res);
+}
+:ADDW2 eaw_1, eaw_2 is opcode=0xa0; eaw_1; eaw_2 [ pc_off = 1; ] {
+    local a:2 = eaw_1;
+    local b:2 = eaw_2;
+    addflags(b, a);
+    local res:2 = b + a;
+    eaw_2 = res;
+    resflags(res);
+}
+:ADDW3 eaw_1, eaw_2, eaw_3 is opcode=0xa1; eaw_1; eaw_2; eaw_3 [ pc_off = 1; ] {
+    local a:2 = eaw_1;
+    local b:2 = eaw_2;
+    addflags(a, b);
+    local res:2 = a + b;
+    eaw_3 = res;
+    resflags(res);
+}
+:ADDL2 eal_1, eal_2 is opcode=0xc0; eal_1; eal_2 [ pc_off = 1; ] {
+    local a:4 = eal_1;
+    local b:4 = eal_2;
+    addflags(b, a);
+    local res:4 = b + a;
+    eal_2 = res;
+    resflags(res);
+}
+:ADDL3 eal_1, eal_2, eal_3 is opcode=0xc1; eal_1; eal_2; eal_3 [ pc_off = 1; ] {
+    local a:4 = eal_1;
+    local b:4 = eal_2;
+    addflags(a, b);
+    local res:4 = a + b;
+    eal_3 = res;
+    resflags(res);
+}
+
+:ADWC eal_1, eal_2 is opcode=0xd8; eal_1; eal_2 [ pc_off = 1; ] {
+    local a:4 = eal_1;
+    local b:4 = eal_2;
+    local cf:4 = zext(C_F);
+    addcflags(b, a, cf);
+    local res:4 = b + a + cf;
+    eal_2 = res;
+    resflags(res);
+}
+
+# Arithmetic Shift Long / Quad (cnt > 0: left shift; cnt < 0: arithmetic right shift)
+:ASHL eab_1, eal_2, eal_3 is opcode=0x78; eab_1; eal_2; eal_3 [ pc_off = 1; ] {
+    local cnt:1 = eab_1;
+    local src:4 = eal_2;
+    local res:4 = src;
+    local ovf:1 = 0;
+    if (cnt == 0) goto <ashl_done>;
+    if (cnt s< 0) goto <ashl_right>;
+    if (cnt s>= 32) goto <ashl_zero>;
+    res = src << cnt;
+    ovf = ((res s>> cnt) != src);
+    goto <ashl_done>;
+<ashl_right>
+    local rcnt:1 = -cnt;
+    if (rcnt >= 32) goto <ashl_sign>;
+    res = src s>> rcnt;
+    goto <ashl_done>;
+<ashl_sign>
+    res = src s>> 31;
+    goto <ashl_done>;
+<ashl_zero>
+    res = 0;
+    ovf = (src != 0);
+<ashl_done>
+    eal_3 = res;
+    resflags(res);
+    V_F = ovf;
+    C_F = 0;
+}
+
+:ASHQ eab_1, eaq_2, eaq_3 is opcode=0x79; eab_1; eaq_2; eaq_3 [ pc_off = 1; ] {
+    local cnt:1 = eab_1;
+    local src:8 = eaq_2;
+    local res:8 = src;
+    local ovf:1 = 0;
+    if (cnt == 0) goto <ashq_done>;
+    if (cnt s< 0) goto <ashq_right>;
+    if (cnt s>= 64) goto <ashq_zero>;
+    res = src << cnt;
+    ovf = ((res s>> cnt) != src);
+    goto <ashq_done>;
+<ashq_right>
+    local rcnt:1 = -cnt;
+    if (rcnt >= 64) goto <ashq_sign>;
+    res = src s>> rcnt;
+    goto <ashq_done>;
+<ashq_sign>
+    res = src s>> 63;
+    goto <ashq_done>;
+<ashq_zero>
+    res = 0;
+    ovf = (src != 0);
+<ashq_done>
+    eaq_3 = res;
+    resflags(res);
+    V_F = ovf;
+    C_F = 0;
+}
+
+# Bit Clear: dst = src & ~mask
+:BICB2 eab_1, eab_2 is opcode=0x8a; eab_1; eab_2 [ pc_off = 1; ] {
+    local res:1 = eab_2 & ~(eab_1); eab_2 = res; resflags(res); V_F = 0;
+}
+:BICB3 eab_1, eab_2, eab_3 is opcode=0x8b; eab_1; eab_2; eab_3 [ pc_off = 1; ] {
+    local res:1 = eab_2 & ~(eab_1); eab_3 = res; resflags(res); V_F = 0;
+}
+:BICW2 eaw_1, eaw_2 is opcode=0xaa; eaw_1; eaw_2 [ pc_off = 1; ] {
+    local res:2 = eaw_2 & ~(eaw_1); eaw_2 = res; resflags(res); V_F = 0;
+}
+:BICW3 eaw_1, eaw_2, eaw_3 is opcode=0xab; eaw_1; eaw_2; eaw_3 [ pc_off = 1; ] {
+    local res:2 = eaw_2 & ~(eaw_1); eaw_3 = res; resflags(res); V_F = 0;
+}
+:BICL2 eal_1, eal_2 is opcode=0xca; eal_1; eal_2 [ pc_off = 1; ] {
+    local res:4 = eal_2 & ~(eal_1); eal_2 = res; resflags(res); V_F = 0;
+}
+:BICL3 eal_1, eal_2, eal_3 is opcode=0xcb; eal_1; eal_2; eal_3 [ pc_off = 1; ] {
+    local res:4 = eal_2 & ~(eal_1); eal_3 = res; resflags(res); V_F = 0;
+}
+
+# Bit Set: dst = src | mask
+:BISB2 eab_1, eab_2 is opcode=0x88; eab_1; eab_2 [ pc_off = 1; ] {
+    local res:1 = eab_2 | eab_1; eab_2 = res; resflags(res); V_F = 0;
+}
+:BISB3 eab_1, eab_2, eab_3 is opcode=0x89; eab_1; eab_2; eab_3 [ pc_off = 1; ] {
+    local res:1 = eab_2 | eab_1; eab_3 = res; resflags(res); V_F = 0;
+}
+:BISW2 eaw_1, eaw_2 is opcode=0xa8; eaw_1; eaw_2 [ pc_off = 1; ] {
+    local res:2 = eaw_2 | eaw_1; eaw_2 = res; resflags(res); V_F = 0;
+}
+:BISW3 eaw_1, eaw_2, eaw_3 is opcode=0xa9; eaw_1; eaw_2; eaw_3 [ pc_off = 1; ] {
+    local res:2 = eaw_2 | eaw_1; eaw_3 = res; resflags(res); V_F = 0;
+}
+:BISL2 eal_1, eal_2 is opcode=0xc8; eal_1; eal_2 [ pc_off = 1; ] {
+    local res:4 = eal_2 | eal_1; eal_2 = res; resflags(res); V_F = 0;
+}
+:BISL3 eal_1, eal_2, eal_3 is opcode=0xc9; eal_1; eal_2; eal_3 [ pc_off = 1; ] {
+    local res:4 = eal_2 | eal_1; eal_3 = res; resflags(res); V_F = 0;
+}
+
+# Bit Test
+:BITB eab_1, eab_2 is opcode=0x93; eab_1; eab_2 [ pc_off = 1; ] {
+    local res:1 = eab_2 & eab_1; resflags(res); V_F = 0;
+}
+:BITW eaw_1, eaw_2 is opcode=0xb3; eaw_1; eaw_2 [ pc_off = 1; ] {
+    local res:2 = eaw_2 & eaw_1; resflags(res); V_F = 0;
+}
+:BITL eal_1, eal_2 is opcode=0xd3; eal_1; eal_2 [ pc_off = 1; ] {
+    local res:4 = eal_2 & eal_1; resflags(res); V_F = 0;
+}
+
+# Clear (N=0, Z=1, V=0, C unchanged)
+:CLRB eab_1 is opcode=0x94; eab_1 [ pc_off = 1; ] { eab_1 = 0; N_F = 0; Z_F = 1; V_F = 0; }
+:CLRW eaw_1 is opcode=0xb4; eaw_1 [ pc_off = 1; ] { eaw_1 = 0; N_F = 0; Z_F = 1; V_F = 0; }
+:CLRL eal_1 is opcode=0xd4; eal_1 [ pc_off = 1; ] { eal_1 = 0; N_F = 0; Z_F = 1; V_F = 0; }
+:CLRQ eaq_1 is opcode=0x7c; eaq_1 [ pc_off = 1; ] { eaq_1 = 0; N_F = 0; Z_F = 1; V_F = 0; }
+:CLRO eao_1 is opcode=0xfd; opcode=0x7c; eao_1 [ pc_off = 2; ] { eao_1 = 0; N_F = 0; Z_F = 1; V_F = 0; }
+
+# Compare
+:CMPB eab_1, eab_2 is opcode=0x91; eab_1; eab_2 [ pc_off = 1; ] { cmpflags(eab_1, eab_2); }
+:CMPW eaw_1, eaw_2 is opcode=0xb1; eaw_1; eaw_2 [ pc_off = 1; ] { cmpflags(eaw_1, eaw_2); }
+:CMPL eal_1, eal_2 is opcode=0xd1; eal_1; eal_2 [ pc_off = 1; ] { cmpflags(eal_1, eal_2); }
+
+# Integer Convert (sign-extending & truncating)
+:CVTBW eab_1, eaw_2 is opcode=0x99; eab_1; eaw_2 [ pc_off = 1; ] {
+    local res:2 = sext(eab_1); eaw_2 = res; resflags(res); V_F = 0; C_F = 0;
+}
+:CVTBL eab_1, eal_2 is opcode=0x98; eab_1; eal_2 [ pc_off = 1; ] {
+    local res:4 = sext(eab_1); eal_2 = res; resflags(res); V_F = 0; C_F = 0;
+}
+:CVTWL eaw_1, eal_2 is opcode=0x32; eaw_1; eal_2 [ pc_off = 1; ] {
+    local res:4 = sext(eaw_1); eal_2 = res; resflags(res); V_F = 0; C_F = 0;
+}
+:CVTWB eaw_1, eab_2 is opcode=0x33; eaw_1; eab_2 [ pc_off = 1; ] {
+    local src:2 = eaw_1;
+    local res:1 = src:1;
+    V_F = (sext(res) != src);
+    eab_2 = res;
+    resflags(res);
+    C_F = 0;
+}
+:CVTLB eal_1, eab_2 is opcode=0xf6; eal_1; eab_2 [ pc_off = 1; ] {
+    local src:4 = eal_1;
+    local res:1 = src:1;
+    V_F = (sext(res) != src);
+    eab_2 = res;
+    resflags(res);
+    C_F = 0;
+}
+:CVTLW eal_1, eaw_2 is opcode=0xf7; eal_1; eaw_2 [ pc_off = 1; ] {
+    local src:4 = eal_1;
+    local res:2 = src:2;
+    V_F = (sext(res) != src);
+    eaw_2 = res;
+    resflags(res);
+    C_F = 0;
+}
+
+# Decrement
+:DECB eab_1 is opcode=0x97; eab_1 [ pc_off = 1; ] {
+    local v:1 = eab_1; subflags(v, 1:1); local res:1 = v - 1; eab_1 = res; resflags(res);
+}
+:DECW eaw_1 is opcode=0xb7; eaw_1 [ pc_off = 1; ] {
+    local v:2 = eaw_1; subflags(v, 1:2); local res:2 = v - 1; eaw_1 = res; resflags(res);
+}
+:DECL eal_1 is opcode=0xd7; eal_1 [ pc_off = 1; ] {
+    local v:4 = eal_1; subflags(v, 1:4); local res:4 = v - 1; eal_1 = res; resflags(res);
+}
+
+# Signed Divide: DIVx2 divr, quo (quo = quo / divr); DIVx3 divr, divd, quo (quo = divd / divr)
+:DIVB2 eab_1, eab_2 is opcode=0x86; eab_1; eab_2 [ pc_off = 1; ] {
+    local res:1 = eab_2 s/ eab_1; eab_2 = res; V_F = 0; C_F = 0; resflags(res);
+}
+:DIVB3 eab_1, eab_2, eab_3 is opcode=0x87; eab_1; eab_2; eab_3 [ pc_off = 1; ] {
+    local res:1 = eab_2 s/ eab_1; eab_3 = res; V_F = 0; C_F = 0; resflags(res);
+}
+:DIVW2 eaw_1, eaw_2 is opcode=0xa6; eaw_1; eaw_2 [ pc_off = 1; ] {
+    local res:2 = eaw_2 s/ eaw_1; eaw_2 = res; V_F = 0; C_F = 0; resflags(res);
+}
+:DIVW3 eaw_1, eaw_2, eaw_3 is opcode=0xa7; eaw_1; eaw_2; eaw_3 [ pc_off = 1; ] {
+    local res:2 = eaw_2 s/ eaw_1; eaw_3 = res; V_F = 0; C_F = 0; resflags(res);
+}
+:DIVL2 eal_1, eal_2 is opcode=0xc6; eal_1; eal_2 [ pc_off = 1; ] {
+    local res:4 = eal_2 s/ eal_1; eal_2 = res; V_F = 0; C_F = 0; resflags(res);
+}
+:DIVL3 eal_1, eal_2, eal_3 is opcode=0xc7; eal_1; eal_2; eal_3 [ pc_off = 1; ] {
+    local res:4 = eal_2 s/ eal_1; eal_3 = res; V_F = 0; C_F = 0; resflags(res);
+}
+
+# Extended Signed Divide & Multiply
+:EDIV eal_1, eaq_2, eal_3, eal_4 is opcode=0x7b; eal_1; eaq_2; eal_3; eal_4 [ pc_off = 1; ] {
+    local divr:8 = sext(eal_1);
+    local divd:8 = eaq_2;
+    local quo:8 = divd s/ divr;
+    local rem:8 = divd s% divr;
+    eal_3 = quo:4;
+    eal_4 = rem:4;
+    V_F = 0;
+    C_F = 0;
+    resflags(quo:4);
+}
+:EMUL eal_1, eal_2, eal_3, eaq_4 is opcode=0x7a; eal_1; eal_2; eal_3; eaq_4 [ pc_off = 1; ] {
+    local res:8 = (sext(eal_1) * sext(eal_2)) + sext(eal_3);
+    eaq_4 = res;
+    V_F = 0;
+    C_F = 0;
+    resflags(res);
+}
+
+# Increment
+:INCB eab_1 is opcode=0x96; eab_1 [ pc_off = 1; ] {
+    local v:1 = eab_1; addflags(v, 1:1); local res:1 = v + 1; eab_1 = res; resflags(res);
+}
+:INCW eaw_1 is opcode=0xb6; eaw_1 [ pc_off = 1; ] {
+    local v:2 = eaw_1; addflags(v, 1:2); local res:2 = v + 1; eaw_1 = res; resflags(res);
+}
+:INCL eal_1 is opcode=0xd6; eal_1 [ pc_off = 1; ] {
+    local v:4 = eal_1; addflags(v, 1:4); local res:4 = v + 1; eal_1 = res; resflags(res);
+}
+
+# Move Complemented
+:MCOMB eab_1, eab_2 is opcode=0x92; eab_1; eab_2 [ pc_off = 1; ] {
+    local res:1 = ~eab_1; eab_2 = res; V_F = 0; resflags(res);
+}
+:MCOMW eaw_1, eaw_2 is opcode=0xb2; eaw_1; eaw_2 [ pc_off = 1; ] {
+    local res:2 = ~eaw_1; eaw_2 = res; V_F = 0; resflags(res);
+}
+:MCOML eal_1, eal_2 is opcode=0xd2; eal_1; eal_2 [ pc_off = 1; ] {
+    local res:4 = ~eal_1; eal_2 = res; V_F = 0; resflags(res);
+}
+
+# Move Negated
+:MNEGB eab_1, eab_2 is opcode=0x8e; eab_1; eab_2 [ pc_off = 1; ] {
+    local src:1 = eab_1; C_F = (src != 0); V_F = (src == 0x80); local res:1 = -src; eab_2 = res; resflags(res);
+}
+:MNEGW eaw_1, eaw_2 is opcode=0xae; eaw_1; eaw_2 [ pc_off = 1; ] {
+    local src:2 = eaw_1; C_F = (src != 0); V_F = (src == 0x8000); local res:2 = -src; eaw_2 = res; resflags(res);
+}
+:MNEGL eal_1, eal_2 is opcode=0xce; eal_1; eal_2 [ pc_off = 1; ] {
+    local src:4 = eal_1; C_F = (src != 0); V_F = (src == 0x80000000); local res:4 = -src; eal_2 = res; resflags(res);
+}
+
+# Move
+:MOVB eab_1, eab_2 is opcode=0x90; eab_1; eab_2 [ pc_off = 1; ] {
+    local res:1 = eab_1; eab_2 = res; V_F = 0; resflags(res);
+}
+:MOVW eaw_1, eaw_2 is opcode=0xb0; eaw_1; eaw_2 [ pc_off = 1; ] {
+    local res:2 = eaw_1; eaw_2 = res; V_F = 0; resflags(res);
+}
+:MOVL eal_1, eal_2 is opcode=0xd0; eal_1; eal_2 [ pc_off = 1; ] {
+    local res:4 = eal_1; eal_2 = res; V_F = 0; resflags(res);
+}
+:MOVQ eaq_1, eaq_2 is opcode=0x7d; eaq_1; eaq_2 [ pc_off = 1; ] {
+    local res:8 = eaq_1; eaq_2 = res; V_F = 0; resflags(res);
+}
+:MOVO eao_1, eao_2 is opcode=0xfd; opcode=0x7d; eao_1; eao_2 [ pc_off = 2; ] {
+    local res:16 = eao_1; eao_2 = res; V_F = 0; resflags(res);
+}
+
+# Move Zero-Extended
+:MOVZBW eab_1, eaw_2 is opcode=0x9b; eab_1; eaw_2 [ pc_off = 1; ] {
+    local res:2 = zext(eab_1); eaw_2 = res; N_F = 0; Z_F = (res == 0); V_F = 0;
+}
+:MOVZBL eab_1, eal_2 is opcode=0x9a; eab_1; eal_2 [ pc_off = 1; ] {
+    local res:4 = zext(eab_1); eal_2 = res; N_F = 0; Z_F = (res == 0); V_F = 0;
+}
+:MOVZWL eaw_1, eal_2 is opcode=0x3c; eaw_1; eal_2 [ pc_off = 1; ] {
+    local res:4 = zext(eaw_1); eal_2 = res; N_F = 0; Z_F = (res == 0); V_F = 0;
+}
+
+# Multiply (sets V_F on signed overflow, clears C_F)
+:MULB2 eab_1, eab_2 is opcode=0x84; eab_1; eab_2 [ pc_off = 1; ] {
+    local full:2 = sext(eab_2) * sext(eab_1); local res:1 = full:1; eab_2 = res; V_F = (sext(res) != full); C_F = 0; resflags(res);
+}
+:MULB3 eab_1, eab_2, eab_3 is opcode=0x85; eab_1; eab_2; eab_3 [ pc_off = 1; ] {
+    local full:2 = sext(eab_2) * sext(eab_1); local res:1 = full:1; eab_3 = res; V_F = (sext(res) != full); C_F = 0; resflags(res);
+}
+:MULW2 eaw_1, eaw_2 is opcode=0xa4; eaw_1; eaw_2 [ pc_off = 1; ] {
+    local full:4 = sext(eaw_2) * sext(eaw_1); local res:2 = full:2; eaw_2 = res; V_F = (sext(res) != full); C_F = 0; resflags(res);
+}
+:MULW3 eaw_1, eaw_2, eaw_3 is opcode=0xa5; eaw_1; eaw_2; eaw_3 [ pc_off = 1; ] {
+    local full:4 = sext(eaw_2) * sext(eaw_1); local res:2 = full:2; eaw_3 = res; V_F = (sext(res) != full); C_F = 0; resflags(res);
+}
+:MULL2 eal_1, eal_2 is opcode=0xc4; eal_1; eal_2 [ pc_off = 1; ] {
+    local full:8 = sext(eal_2) * sext(eal_1); local res:4 = full:4; eal_2 = res; V_F = (sext(res) != full); C_F = 0; resflags(res);
+}
+:MULL3 eal_1, eal_2, eal_3 is opcode=0xc5; eal_1; eal_2; eal_3 [ pc_off = 1; ] {
+    local full:8 = sext(eal_2) * sext(eal_1); local res:4 = full:4; eal_3 = res; V_F = (sext(res) != full); C_F = 0; resflags(res);
+}
+
+# Push Long
+:PUSHL eal_1 is opcode=0xdd; eal_1 [ pc_off = 1; ] {
+    local v:4 = eal_1; push(v); V_F = 0; resflags(v);
+}
+
+# Rotate Long (cnt mod 32, left if positive, right if negative)
+:ROTL eab_1, eal_2, eal_3 is opcode=0x9c; eab_1; eal_2; eal_3 [ pc_off = 1; ] {
+    local cnt:4 = zext(eab_1) & 31;
+    local src:4 = eal_2;
+    local res:4 = (src << cnt) | (src >> ((32 - cnt) & 31));
+    eal_3 = res;
+    V_F = 0;
+    resflags(res);
+}
+
+# Subtract With Carry: dif = dif - sub - C (FIXED operand order!)
+:SBWC eal_1, eal_2 is opcode=0xd9; eal_1; eal_2 [ pc_off = 1; ] {
+    local sub:4 = eal_1;
+    local dif:4 = eal_2;
+    local cf:4 = zext(C_F);
+    subcflags(dif, sub, cf);
+    local res:4 = dif - sub - cf;
+    eal_2 = res;
+    resflags(res);
+}
+
+# Subtract: SUBx2 sub, dif (dif = dif - sub); SUBx3 sub, min, dif (dif = min - sub) (FIXED!)
+:SUBB2 eab_1, eab_2 is opcode=0x82; eab_1; eab_2 [ pc_off = 1; ] {
+    local sub:1 = eab_1; local dif:1 = eab_2; subflags(dif, sub); local res:1 = dif - sub; eab_2 = res; resflags(res);
+}
+:SUBB3 eab_1, eab_2, eab_3 is opcode=0x83; eab_1; eab_2; eab_3 [ pc_off = 1; ] {
+    local sub:1 = eab_1; local mn:1 = eab_2; subflags(mn, sub); local res:1 = mn - sub; eab_3 = res; resflags(res);
+}
+:SUBW2 eaw_1, eaw_2 is opcode=0xa2; eaw_1; eaw_2 [ pc_off = 1; ] {
+    local sub:2 = eaw_1; local dif:2 = eaw_2; subflags(dif, sub); local res:2 = dif - sub; eaw_2 = res; resflags(res);
+}
+:SUBW3 eaw_1, eaw_2, eaw_3 is opcode=0xa3; eaw_1; eaw_2; eaw_3 [ pc_off = 1; ] {
+    local sub:2 = eaw_1; local mn:2 = eaw_2; subflags(mn, sub); local res:2 = mn - sub; eaw_3 = res; resflags(res);
+}
+:SUBL2 eal_1, eal_2 is opcode=0xc2; eal_1; eal_2 [ pc_off = 1; ] {
+    local sub:4 = eal_1; local dif:4 = eal_2; subflags(dif, sub); local res:4 = dif - sub; eal_2 = res; resflags(res);
+}
+:SUBL3 eal_1, eal_2, eal_3 is opcode=0xc3; eal_1; eal_2; eal_3 [ pc_off = 1; ] {
+    local sub:4 = eal_1; local mn:4 = eal_2; subflags(mn, sub); local res:4 = mn - sub; eal_3 = res; resflags(res);
+}
+
+# Test
+:TSTB eab_1 is opcode=0x95; eab_1 [ pc_off = 1; ] { V_F = 0; C_F = 0; resflags(eab_1); }
+:TSTW eaw_1 is opcode=0xb5; eaw_1 [ pc_off = 1; ] { V_F = 0; C_F = 0; resflags(eaw_1); }
+:TSTL eal_1 is opcode=0xd5; eal_1 [ pc_off = 1; ] { V_F = 0; C_F = 0; resflags(eal_1); }
+
+# Exclusive OR
+:XORB2 eab_1, eab_2 is opcode=0x8c; eab_1; eab_2 [ pc_off = 1; ] {
+    local res:1 = eab_2 ^ eab_1; eab_2 = res; V_F = 0; resflags(res);
+}
+:XORB3 eab_1, eab_2, eab_3 is opcode=0x8d; eab_1; eab_2; eab_3 [ pc_off = 1; ] {
+    local res:1 = eab_2 ^ eab_1; eab_3 = res; V_F = 0; resflags(res);
+}
+:XORW2 eaw_1, eaw_2 is opcode=0xac; eaw_1; eaw_2 [ pc_off = 1; ] {
+    local res:2 = eaw_2 ^ eaw_1; eaw_2 = res; V_F = 0; resflags(res);
+}
+:XORW3 eaw_1, eaw_2, eaw_3 is opcode=0xad; eaw_1; eaw_2; eaw_3 [ pc_off = 1; ] {
+    local res:2 = eaw_2 ^ eaw_1; eaw_3 = res; V_F = 0; resflags(res);
+}
+:XORL2 eal_1, eal_2 is opcode=0xcc; eal_1; eal_2 [ pc_off = 1; ] {
+    local res:4 = eal_2 ^ eal_1; eal_2 = res; V_F = 0; resflags(res);
+}
+:XORL3 eal_1, eal_2, eal_3 is opcode=0xcd; eal_1; eal_2; eal_3 [ pc_off = 1; ] {
+    local res:4 = eal_2 ^ eal_1; eal_3 = res; V_F = 0; resflags(res);
+}
+
+#=========================================================================
+# Address Instructions
+#=========================================================================
+
+:MOVAB eab_a_1, eal_2 is opcode=0x9e; eab_a_1; eal_2 [ pc_off = 1; ] {
+    local a:4 = eab_a_1; eal_2 = a; V_F = 0; resflags(a);
+}
+:MOVAW eaw_a_1, eal_2 is opcode=0x3e; eaw_a_1; eal_2 [ pc_off = 1; ] {
+    local a:4 = eaw_a_1; eal_2 = a; V_F = 0; resflags(a);
+}
+:MOVAL eal_a_1, eal_2 is opcode=0xde; eal_a_1; eal_2 [ pc_off = 1; ] {
+    local a:4 = eal_a_1; eal_2 = a; V_F = 0; resflags(a);
+}
+:MOVAQ eaq_a_1, eal_2 is opcode=0x7e; eaq_a_1; eal_2 [ pc_off = 1; ] {
+    local a:4 = eaq_a_1; eal_2 = a; V_F = 0; resflags(a);
+}
+:MOVAO eao_a_1, eal_2 is opcode=0xfd; opcode=0x7e; eao_a_1; eal_2 [ pc_off = 2; ] {
+    local a:4 = eao_a_1; eal_2 = a; V_F = 0; resflags(a);
+}
+
+:PUSHAB eab_a_1 is opcode=0x9f; eab_a_1 [ pc_off = 1; ] {
+    local a:4 = eab_a_1; push(a); V_F = 0; resflags(a);
+}
+:PUSHAW eaw_a_1 is opcode=0x3f; eaw_a_1 [ pc_off = 1; ] {
+    local a:4 = eaw_a_1; push(a); V_F = 0; resflags(a);
+}
+:PUSHAL eal_a_1 is opcode=0xdf; eal_a_1 [ pc_off = 1; ] {
+    local a:4 = eal_a_1; push(a); V_F = 0; resflags(a);
+}
+:PUSHAQ eaq_a_1 is opcode=0x7f; eaq_a_1 [ pc_off = 1; ] {
+    local a:4 = eaq_a_1; push(a); V_F = 0; resflags(a);
+}
+:PUSHAO eao_a_1 is opcode=0xfd; opcode=0x7f; eao_a_1 [ pc_off = 2; ] {
+    local a:4 = eao_a_1; push(a); V_F = 0; resflags(a);
+}
+
+#=========================================================================
+# Variable-Length Bit-Field Instructions (Clean Register & Memory forms)
+#=========================================================================
+
+# Variable-length bitfield subtables (strictly disjoint register mode=5 vs memory eab_a_*,
+# zero indirect *[register] dereferences and zero runtime mode branches)
+vb_extz_3: reg     is mode=5 & reg & regq [ pc_off = pc_off + 1; ] { local f:4 = 0; get_vb_reg_z(f, VBF_POS, VBF_SZ, regq); export f; }
+vb_extz_3: eab_a_3 is eab_a_3                                      { local f:4 = 0; get_vb_mem_z(f, VBF_POS, VBF_SZ, eab_a_3); export f; }
+
+vb_exts_3: reg     is mode=5 & reg & regq [ pc_off = pc_off + 1; ] { local f:4 = 0; get_vb_reg_s(f, VBF_POS, VBF_SZ, regq); export f; }
+vb_exts_3: eab_a_3 is eab_a_3                                      { local f:4 = 0; get_vb_mem_s(f, VBF_POS, VBF_SZ, eab_a_3); export f; }
+
+vb_ins_4: reg     is mode=5 & reg & regq [ pc_off = pc_off + 1; ] { ins_vb_reg(VBF_SRC, VBF_POS, VBF_SZ, regq); }
+vb_ins_4: eab_a_4 is eab_a_4                                      { ins_vb_mem(VBF_SRC, VBF_POS, VBF_SZ, eab_a_4); }
+
+vb_test_2: reg     is mode=5 & reg [ pc_off = pc_off + 1; ] { local bit:1 = 0; test_vb_reg_bit(bit, VBF_POS, reg); export bit; }
+vb_test_2: eab_a_2 is eab_a_2                               { local bit:1 = 0; test_vb_mem_bit(bit, VBF_POS, eab_a_2); export bit; }
+
+vb_mod_2: reg     is mode=5 & reg [ pc_off = pc_off + 1; ] { local old:1 = 0; mod_vb_reg_bit(old, VBF_NEW, VBF_POS, reg); export old; }
+vb_mod_2: eab_a_2 is eab_a_2                               { local old:1 = 0; mod_vb_mem_bit(old, VBF_NEW, VBF_POS, eab_a_2); export old; }
+
+# CMPV pos.rl, size.rb, base.vb, src.rl
+:CMPV eal_1, eab_2, vb_exts_3, eal_4 is opcode=0xec; eal_1; eab_2; vb_exts_3; eal_4 [ pc_off = 1; ] {
+    build eal_1; build eab_2;
+    VBF_POS = eal_1; VBF_SZ = eab_2;
+    build vb_exts_3; build eal_4;
+    cmpflags(vb_exts_3, eal_4);
+}
+
+# CMPZV pos.rl, size.rb, base.vb, src.rl
+:CMPZV eal_1, eab_2, vb_extz_3, eal_4 is opcode=0xed; eal_1; eab_2; vb_extz_3; eal_4 [ pc_off = 1; ] {
+    build eal_1; build eab_2;
+    VBF_POS = eal_1; VBF_SZ = eab_2;
+    build vb_extz_3; build eal_4;
+    cmpflags(vb_extz_3, eal_4);
+}
+
+# EXTV pos.rl, size.rb, base.vb, dst.wl
+:EXTV eal_1, eab_2, vb_exts_3, eal_4 is opcode=0xee; eal_1; eab_2; vb_exts_3; eal_4 [ pc_off = 1; ] {
+    build eal_1; build eab_2;
+    VBF_POS = eal_1; VBF_SZ = eab_2;
+    build vb_exts_3; build eal_4;
+    local f:4 = vb_exts_3; eal_4 = f; resflags(f); V_F = 0;
+}
+
+# EXTZV pos.rl, size.rb, base.vb, dst.wl
+:EXTZV eal_1, eab_2, vb_extz_3, eal_4 is opcode=0xef; eal_1; eab_2; vb_extz_3; eal_4 [ pc_off = 1; ] {
+    build eal_1; build eab_2;
+    VBF_POS = eal_1; VBF_SZ = eab_2;
+    build vb_extz_3; build eal_4;
+    local f:4 = vb_extz_3; eal_4 = f; resflags(f); V_F = 0;
+}
+
+# FFS / FFC startpos.rl, size.rb, base.vb, findpos.wl
+:FFS eal_1, eab_2, vb_extz_3, eal_4 is opcode=0xea; eal_1; eab_2; vb_extz_3; eal_4 [ pc_off = 1; ] {
+    build eal_1; build eab_2;
+    VBF_POS = eal_1; VBF_SZ = eab_2;
+    build vb_extz_3; build eal_4;
+    N_F = 0; V_F = 0; C_F = 0; Z_F = 1;
+    local fp:4 = eal_1;
+    find_first(fp, vb_extz_3, eab_2, 1);
+    eal_4 = fp;
+}
+:FFC eal_1, eab_2, vb_extz_3, eal_4 is opcode=0xeb; eal_1; eab_2; vb_extz_3; eal_4 [ pc_off = 1; ] {
+    build eal_1; build eab_2;
+    VBF_POS = eal_1; VBF_SZ = eab_2;
+    build vb_extz_3; build eal_4;
+    N_F = 0; V_F = 0; C_F = 0; Z_F = 1;
+    local fp:4 = eal_1;
+    find_first(fp, vb_extz_3, eab_2, 0);
+    eal_4 = fp;
+}
+
+# INSV src.rl, pos.rl, size.rb, base.vb
+:INSV eal_1, eal_2, eab_3, vb_ins_4 is opcode=0xf0; eal_1; eal_2; eab_3; vb_ins_4 [ pc_off = 1; ] {
+    build eal_1; build eal_2; build eab_3;
+    VBF_SRC = eal_1; VBF_POS = eal_2; VBF_SZ = eab_3;
+    build vb_ins_4;
+}
+
+#=========================================================================
+# Control Instructions
+#=========================================================================
+
+# Add Compare and Branch (limit, add, index, displ.bw)
+:ACBB eab_1, eab_2, eab_3, braddr16 is opcode=0x9d; eab_1; eab_2; eab_3; braddr16 [ pc_off = 1; ] {
+    acb_i(eab_1, eab_2, eab_3, braddr16);
+}
+:ACBW eaw_1, eaw_2, eaw_3, braddr16 is opcode=0x3d; eaw_1; eaw_2; eaw_3; braddr16 [ pc_off = 1; ] {
+    acb_i(eaw_1, eaw_2, eaw_3, braddr16);
+}
+:ACBL eal_1, eal_2, eal_3, braddr16 is opcode=0xf1; eal_1; eal_2; eal_3; braddr16 [ pc_off = 1; ] {
+    acb_i(eal_1, eal_2, eal_3, braddr16);
+}
+:ACBF eaf_1, eaf_2, eaf_3, braddr16 is opcode=0x4f; eaf_1; eaf_2; eaf_3; braddr16 [ pc_off = 1; ] {
+    acb_f(eaf_1, eaf_2, eaf_3, braddr16);
+}
+:ACBD ead_1, ead_2, ead_3, braddr16 is opcode=0x6f; ead_1; ead_2; ead_3; braddr16 [ pc_off = 1; ] {
+    acb_d(ead_1, ead_2, ead_3, braddr16);
+}
+:ACBG eag_1, eag_2, eag_3, braddr16 is opcode=0xfd; opcode=0x4f; eag_1; eag_2; eag_3; braddr16 [ pc_off = 2; ] {
+    acb_g(eag_1, eag_2, eag_3, braddr16);
+}
+
+# Add One and Branch (signed comparison, sets V on 0x7fffffff -> 0x80000000)
+:AOBLSS eal_1, eal_2, braddr8 is opcode=0xf2; eal_1; eal_2; braddr8 [ pc_off = 1; ] {
+    local idx:4 = eal_2 + 1;
+    eal_2 = idx;
+    resflags(idx);
+    V_F = (idx == 0x80000000);
+    if (idx s< eal_1) goto braddr8;
+}
+:AOBLEQ eal_1, eal_2, braddr8 is opcode=0xf3; eal_1; eal_2; braddr8 [ pc_off = 1; ] {
+    local idx:4 = eal_2 + 1;
+    eal_2 = idx;
+    resflags(idx);
+    V_F = (idx == 0x80000000);
+    if (idx s<= eal_1) goto braddr8;
+}
+
+# Conditional Branch
+:B^cc braddr8 is highnibble=1 & cc; braddr8 {
+    if (cc) goto braddr8;
+}
+
+# Branch on Bit Set / Clear (Split Register & Memory subtable for Clean SSA)
+:BBS eal_1, vb_test_2, braddr8 is opcode=0xe0; eal_1; vb_test_2; braddr8 [ pc_off = 1; ] {
+    build eal_1; VBF_POS = eal_1; build vb_test_2; build braddr8;
+    if (vb_test_2 != 0) goto braddr8;
+}
+:BBC eal_1, vb_test_2, braddr8 is opcode=0xe1; eal_1; vb_test_2; braddr8 [ pc_off = 1; ] {
+    build eal_1; VBF_POS = eal_1; build vb_test_2; build braddr8;
+    if (vb_test_2 == 0) goto braddr8;
+}
+
+# Branch on Bit and Modify (BBSS/BBCS/BBSC/BBCC/BBSSI/BBCCI)
+:BBSS eal_1, vb_mod_2, braddr8 is opcode=0xe2; eal_1; vb_mod_2; braddr8 [ pc_off = 1; ] {
+    build eal_1; VBF_POS = eal_1; VBF_NEW = 1; build vb_mod_2; build braddr8;
+    if (vb_mod_2 != 0) goto braddr8;
+}
+:BBCS eal_1, vb_mod_2, braddr8 is opcode=0xe3; eal_1; vb_mod_2; braddr8 [ pc_off = 1; ] {
+    build eal_1; VBF_POS = eal_1; VBF_NEW = 1; build vb_mod_2; build braddr8;
+    if (vb_mod_2 == 0) goto braddr8;
+}
+:BBSC eal_1, vb_mod_2, braddr8 is opcode=0xe4; eal_1; vb_mod_2; braddr8 [ pc_off = 1; ] {
+    build eal_1; VBF_POS = eal_1; VBF_NEW = 0; build vb_mod_2; build braddr8;
+    if (vb_mod_2 != 0) goto braddr8;
+}
+:BBCC eal_1, vb_mod_2, braddr8 is opcode=0xe5; eal_1; vb_mod_2; braddr8 [ pc_off = 1; ] {
+    build eal_1; VBF_POS = eal_1; VBF_NEW = 0; build vb_mod_2; build braddr8;
+    if (vb_mod_2 == 0) goto braddr8;
+}
+:BBSSI eal_1, vb_mod_2, braddr8 is opcode=0xe6; eal_1; vb_mod_2; braddr8 [ pc_off = 1; ] {
+    build eal_1; VBF_POS = eal_1; VBF_NEW = 1; build vb_mod_2; build braddr8;
+    if (vb_mod_2 != 0) goto braddr8;
+}
+:BBCCI eal_1, vb_mod_2, braddr8 is opcode=0xe7; eal_1; vb_mod_2; braddr8 [ pc_off = 1; ] {
+    build eal_1; VBF_POS = eal_1; VBF_NEW = 0; build vb_mod_2; build braddr8;
+    if (vb_mod_2 == 0) goto braddr8;
+}
+
+# Branch on Low Bit Set / Clear
+:BLBS eal_1, braddr8 is opcode=0xe8; eal_1; braddr8 [ pc_off = 1; ] {
+    if ((eal_1 & 1) != 0) goto braddr8;
+}
+:BLBC eal_1, braddr8 is opcode=0xe9; eal_1; braddr8 [ pc_off = 1; ] {
+    if ((eal_1 & 1) == 0) goto braddr8;
+}
+
+# Unconditional Branch & Branch to Subroutine
+:BRB braddr8  is opcode=0x11; braddr8  { goto braddr8; }
+:BRW braddr16 is opcode=0x31; braddr16 { goto braddr16; }
+
+:BSBB braddr8  is opcode=0x10; braddr8  { local ret:4 = inst_next; push(ret); call braddr8; }
+:BSBW braddr16 is opcode=0x30; braddr16 { local ret:4 = inst_next; push(ret); call braddr16; }
+
+# CASEB / CASEW / CASEL (switch jump tables - enhanced by VaxCaseTableAnalyzer!)
+:CASEB eab_1, eab_2, eab_3 is opcode=0x8f; eab_1; eab_2; eab_3 [ pc_off = 1; ] {
+    local tmp:1 = eab_1 - eab_2;
+    cmpflags(tmp, eab_3);
+    local tbl:4 = inst_next;
+    if (tmp > eab_3) goto <caseb_default>;
+    local off:4 = sext(*:2 (tbl + (zext(tmp) * 2)));
+    local dst:4 = tbl + off;
+    goto [dst];
+<caseb_default>
+    local fall:4 = tbl + (zext(eab_3) * 2) + 2;
+    goto [fall];
+}
+:CASEW eaw_1, eaw_2, eaw_3 is opcode=0xaf; eaw_1; eaw_2; eaw_3 [ pc_off = 1; ] {
+    local tmp:2 = eaw_1 - eaw_2;
+    cmpflags(tmp, eaw_3);
+    local tbl:4 = inst_next;
+    if (tmp > eaw_3) goto <casew_default>;
+    local off:4 = sext(*:2 (tbl + (zext(tmp) * 2)));
+    local dst:4 = tbl + off;
+    goto [dst];
+<casew_default>
+    local fall:4 = tbl + (zext(eaw_3) * 2) + 2;
+    goto [fall];
+}
+:CASEL eal_1, eal_2, eal_3 is opcode=0xcf; eal_1; eal_2; eal_3 [ pc_off = 1; ] {
+    local tmp:4 = eal_1 - eal_2;
+    cmpflags(tmp, eal_3);
+    local tbl:4 = inst_next;
+    if (tmp > eal_3) goto <casel_default>;
+    local off:4 = sext(*:2 (tbl + (tmp * 2)));
+    local dst:4 = tbl + off;
+    goto [dst];
+<casel_default>
+    local fall:4 = tbl + (eal_3 * 2) + 2;
+    goto [fall];
+}
+
+# Jump / Jump to Subroutine / Return from Subroutine
+:JMP eab_a_1 is opcode=0x17; eab_a_1 [ pc_off = 1; ] {
+    goto [eab_a_1];
+}
+:JSB eab_a_1 is opcode=0x16; eab_a_1 [ pc_off = 1; ] {
+    local ret:4 = inst_next;
+    push(ret);
+    call [eab_a_1];
+}
+:RSB is opcode=0x05 {
+    pop(PC);
+    return [PC];
+}
+
+# Subtract One and Branch
+:SOBGEQ eal_1, braddr8 is opcode=0xf4; eal_1; braddr8 [ pc_off = 1; ] {
+    local v:4 = eal_1 - 1;
+    eal_1 = v;
+    resflags(v);
+    V_F = (v == 0x7fffffff);
+    if (v s>= 0) goto braddr8;
+}
+:SOBGTR eal_1, braddr8 is opcode=0xf5; eal_1; braddr8 [ pc_off = 1; ] {
+    local v:4 = eal_1 - 1;
+    eal_1 = v;
+    resflags(v);
+    V_F = (v == 0x7fffffff);
+    if (v s> 0) goto braddr8;
+}
+
+#=========================================================================
+# Procedure Call Instructions (Clean VAX/VMS Standard Calling Standard)
+#=========================================================================
+
+# CALLG arglist.ab, dst.ab
+# Calls procedure whose 2-byte entry mask is at dst; code begins at dst + 2.
+:CALLG eab_a_1, eab_a_2 is opcode=0xfa; eab_a_1; eab_a_2 [ pc_off = 1; ] {
+    local arglist:4 = eab_a_1;
+    local target:4 = eab_a_2 + 2;
+    local saved_ap:4 = AP;
+    AP = arglist;
+    call [target];
+    AP = saved_ap;
+}
+
+# CALLS numarg.rl, dst.ab
+# Pushes numarg, sets AP=SP, calls dst+2, and hardware RET pops numarg + args!
+:CALLS eal_1, eab_a_2 is opcode=0xfb; eal_1; eab_a_2 [ pc_off = 1; ] {
+    local n:4 = eal_1;
+    local target:4 = eab_a_2 + 2;
+    local saved_ap:4 = AP;
+    SP = SP - 4;
+    *:4 SP = n;
+    AP = SP;
+    call [target];
+    SP = SP + 4 + ((n & 0xff) * 4);
+    AP = saved_ap;
+}
+
+# RET (Hardware unwinds CALLS/CALLG frame, restores saved registers/AP/FP/SP/PC)
+:RET is opcode=0x04 {
+    return [PC];
+}
+
+#=========================================================================
+# Miscellaneous Instructions
+#=========================================================================
+
+:BICPSW eaw_1 is opcode=0xb9; eaw_1 [ pc_off = 1; ] {
+    pack_psw();
+    local v:2 = PSW & ~eaw_1;
+    unpack_psw(v);
+}
+:BISPSW eaw_1 is opcode=0xb8; eaw_1 [ pc_off = 1; ] {
+    pack_psw();
+    local v:2 = PSW | eaw_1;
+    unpack_psw(v);
+}
+:BPT is opcode=0x03 { vax_bpt(); }
+:HALT is opcode=0x00 { vax_halt(); }
+:NOP is opcode=0x01 { }
+:XFC is opcode=0xfc { vax_xfc(); }
+:BUGW eaw_1 is opcode=0xfd; opcode=0xff; eaw_1 [ pc_off = 2; ] { vax_bugw(eaw_1); }
+:BUGL eal_1 is opcode=0xfe; opcode=0xff; eal_1 [ pc_off = 2; ] { vax_bugl(eal_1); }
+
+# INDEX subscript.rl, low.rl, high.rl, size.rl, indexin.rl, indexout.wl
+:INDEX eal_1, eal_2, eal_3, eal_4, eal_5, eal_6 is opcode=0x0a; eal_1; eal_2; eal_3; eal_4; eal_5; eal_6 [ pc_off = 1; ] {
+    local res:4 = (eal_5 + eal_1) * eal_4;
+    eal_6 = res;
+    resflags(res);
+    V_F = 0;
+    C_F = 0;
+}
+
+:MOVPSL eal_1 is opcode=0xdc; eal_1 [ pc_off = 1; ] {
+    pack_psl();
+    eal_1 = PSL;
+}
+
+:POPR eaw_1 is opcode=0xba; eaw_1 [ pc_off = 1; ] {
+    local m:2 = eaw_1;
+    if ((m & 0x0001) == 0) goto <pr_0>; pop(R0);
+<pr_0> if ((m & 0x0002) == 0) goto <pr_1>; pop(R1);
+<pr_1> if ((m & 0x0004) == 0) goto <pr_2>; pop(R2);
+<pr_2> if ((m & 0x0008) == 0) goto <pr_3>; pop(R3);
+<pr_3> if ((m & 0x0010) == 0) goto <pr_4>; pop(R4);
+<pr_4> if ((m & 0x0020) == 0) goto <pr_5>; pop(R5);
+<pr_5> if ((m & 0x0040) == 0) goto <pr_6>; pop(R6);
+<pr_6> if ((m & 0x0080) == 0) goto <pr_7>; pop(R7);
+<pr_7> if ((m & 0x0100) == 0) goto <pr_8>; pop(R8);
+<pr_8> if ((m & 0x0200) == 0) goto <pr_9>; pop(R9);
+<pr_9> if ((m & 0x0400) == 0) goto <pr_10>; pop(R10);
+<pr_10> if ((m & 0x0800) == 0) goto <pr_11>; pop(R11);
+<pr_11> if ((m & 0x1000) == 0) goto <pr_12>; pop(AP);
+<pr_12> if ((m & 0x2000) == 0) goto <pr_13>; pop(FP);
+<pr_13> if ((m & 0x4000) == 0) goto <pr_14>; SP = *:4 SP;
+<pr_14>
+}
+
+:PUSHR eaw_1 is opcode=0xbb; eaw_1 [ pc_off = 1; ] {
+    local m:2 = eaw_1;
+    local orig_sp:4 = SP;
+    if ((m & 0x4000) == 0) goto <pu_14>; push(orig_sp);
+<pu_14> if ((m & 0x2000) == 0) goto <pu_13>; push(FP);
+<pu_13> if ((m & 0x1000) == 0) goto <pu_12>; push(AP);
+<pu_12> if ((m & 0x0800) == 0) goto <pu_11>; push(R11);
+<pu_11> if ((m & 0x0400) == 0) goto <pu_10>; push(R10);
+<pu_10> if ((m & 0x0200) == 0) goto <pu_9>; push(R9);
+<pu_9>  if ((m & 0x0100) == 0) goto <pu_8>; push(R8);
+<pu_8>  if ((m & 0x0080) == 0) goto <pu_7>; push(R7);
+<pu_7>  if ((m & 0x0040) == 0) goto <pu_6>; push(R6);
+<pu_6>  if ((m & 0x0020) == 0) goto <pu_5>; push(R5);
+<pu_5>  if ((m & 0x0010) == 0) goto <pu_4>; push(R4);
+<pu_4>  if ((m & 0x0008) == 0) goto <pu_3>; push(R3);
+<pu_3>  if ((m & 0x0004) == 0) goto <pu_2>; push(R2);
+<pu_2>  if ((m & 0x0002) == 0) goto <pu_1>; push(R1);
+<pu_1>  if ((m & 0x0001) == 0) goto <pu_0>; push(R0);
+<pu_0>
+}
+
+#=========================================================================
+# Queue Instructions
+#=========================================================================
+
+:INSQUE eab_a_1, eab_a_2 is opcode=0x0e; eab_a_1; eab_a_2 [ pc_off = 1; ] {
+    local e:4 = eab_a_1;
+    local p:4 = eab_a_2;
+    local nxt:4 = *:4 p;
+    *:4 e = nxt;
+    *:4 (e + 4) = p;
+    *:4 (nxt + 4) = e;
+    *:4 p = e;
+    N_F = (nxt s< p);
+    Z_F = (nxt == p);
+    V_F = 0;
+    C_F = (nxt < p);
+}
+:REMQUE eab_a_1, eal_2 is opcode=0x0f; eab_a_1; eal_2 [ pc_off = 1; ] {
+    local e:4 = eab_a_1;
+    local nxt:4 = *:4 e;
+    local prv:4 = *:4 (e + 4);
+    *:4 prv = nxt;
+    *:4 (nxt + 4) = prv;
+    eal_2 = e;
+    N_F = (nxt s< prv);
+    Z_F = (nxt == prv);
+    V_F = (e == prv);
+    C_F = (nxt < prv);
+}
+:INSQHI eab_a_1, eaq_a_2 is opcode=0x5c; eab_a_1; eaq_a_2 [ pc_off = 1; ] {
+    local qcc:1 = vax_insqhi(eab_a_1, eaq_a_2);
+    unpack_cc(qcc);
+}
+:INSQTI eab_a_1, eaq_a_2 is opcode=0x5d; eab_a_1; eaq_a_2 [ pc_off = 1; ] {
+    local qcc:1 = vax_insqti(eab_a_1, eaq_a_2);
+    unpack_cc(qcc);
+}
+:REMQHI eaq_a_1, eal_2 is opcode=0x5e; eaq_a_1; eal_2 [ pc_off = 1; ] {
+    local hdr:4 = eaq_a_1;
+    eal_2 = vax_remqhi(hdr);
+    local qcc:1 = vax_remqhi_cc(hdr);
+    unpack_cc(qcc);
+}
+:REMQTI eaq_a_1, eal_2 is opcode=0x5f; eaq_a_1; eal_2 [ pc_off = 1; ] {
+    local hdr:4 = eaq_a_1;
+    eal_2 = vax_remqti(hdr);
+    local qcc:1 = vax_remqti_cc(hdr);
+    unpack_cc(qcc);
+}
+
+#=========================================================================
+# Floating-Point Instructions (Exact DEC VAX F/D/G/H_floating — NO IEEE-754)
+#=========================================================================
+
+# F_floating (32-bit, excess-128, 24-bit significand in [0.5, 1.0), PDP-11 word order)
+:ADDF2 eaf_1, eaf_2 is opcode=0x40; eaf_1; eaf_2 [ pc_off = 1; ] {
+    local res:4 = vax_ffloat_add(eaf_2, eaf_1); eaf_2 = res; resvaxf_flags(res); V_F = 0; C_F = 0;
+}
+:ADDF3 eaf_1, eaf_2, eaf_3 is opcode=0x41; eaf_1; eaf_2; eaf_3 [ pc_off = 1; ] {
+    local res:4 = vax_ffloat_add(eaf_1, eaf_2); eaf_3 = res; resvaxf_flags(res); V_F = 0; C_F = 0;
+}
+:SUBF2 eaf_1, eaf_2 is opcode=0x42; eaf_1; eaf_2 [ pc_off = 1; ] {
+    local res:4 = vax_ffloat_sub(eaf_2, eaf_1); eaf_2 = res; resvaxf_flags(res); V_F = 0; C_F = 0;
+}
+:SUBF3 eaf_1, eaf_2, eaf_3 is opcode=0x43; eaf_1; eaf_2; eaf_3 [ pc_off = 1; ] {
+    local res:4 = vax_ffloat_sub(eaf_2, eaf_1); eaf_3 = res; resvaxf_flags(res); V_F = 0; C_F = 0;
+}
+:MULF2 eaf_1, eaf_2 is opcode=0x44; eaf_1; eaf_2 [ pc_off = 1; ] {
+    local res:4 = vax_ffloat_mul(eaf_2, eaf_1); eaf_2 = res; resvaxf_flags(res); V_F = 0; C_F = 0;
+}
+:MULF3 eaf_1, eaf_2, eaf_3 is opcode=0x45; eaf_1; eaf_2; eaf_3 [ pc_off = 1; ] {
+    local res:4 = vax_ffloat_mul(eaf_1, eaf_2); eaf_3 = res; resvaxf_flags(res); V_F = 0; C_F = 0;
+}
+:DIVF2 eaf_1, eaf_2 is opcode=0x46; eaf_1; eaf_2 [ pc_off = 1; ] {
+    local res:4 = vax_ffloat_div(eaf_2, eaf_1); eaf_2 = res; resvaxf_flags(res); V_F = 0; C_F = 0;
+}
+:DIVF3 eaf_1, eaf_2, eaf_3 is opcode=0x47; eaf_1; eaf_2; eaf_3 [ pc_off = 1; ] {
+    local res:4 = vax_ffloat_div(eaf_2, eaf_1); eaf_3 = res; resvaxf_flags(res); V_F = 0; C_F = 0;
+}
+:CVTFB eaf_1, eab_2 is opcode=0x48; eaf_1; eab_2 [ pc_off = 1; ] {
+    local r:4 = vax_ffloat_to_int(eaf_1); eab_2 = r:1; resflags(r:1); V_F = 0; C_F = 0;
+}
+:CVTFW eaf_1, eaw_2 is opcode=0x49; eaf_1; eaw_2 [ pc_off = 1; ] {
+    local r:4 = vax_ffloat_to_int(eaf_1); eaw_2 = r:2; resflags(r:2); V_F = 0; C_F = 0;
+}
+:CVTFL eaf_1, eal_2 is opcode=0x4a; eaf_1; eal_2 [ pc_off = 1; ] {
+    local r:4 = vax_ffloat_to_int(eaf_1); eal_2 = r; resflags(r); V_F = 0; C_F = 0;
+}
+:CVTRFL eaf_1, eal_2 is opcode=0x4b; eaf_1; eal_2 [ pc_off = 1; ] {
+    local r:4 = vax_ffloat_round_to_int(eaf_1); eal_2 = r; resflags(r); V_F = 0; C_F = 0;
+}
+:CVTBF eab_1, eaf_2 is opcode=0x4c; eab_1; eaf_2 [ pc_off = 1; ] {
+    local s:4 = sext(eab_1); local r:4 = vax_int_to_ffloat(s); eaf_2 = r; resvaxf_flags(r); V_F = 0; C_F = 0;
+}
+:CVTWF eaw_1, eaf_2 is opcode=0x4d; eaw_1; eaf_2 [ pc_off = 1; ] {
+    local s:4 = sext(eaw_1); local r:4 = vax_int_to_ffloat(s); eaf_2 = r; resvaxf_flags(r); V_F = 0; C_F = 0;
+}
+:CVTLF eal_1, eaf_2 is opcode=0x4e; eal_1; eaf_2 [ pc_off = 1; ] {
+    local r:4 = vax_int_to_ffloat(eal_1); eaf_2 = r; resvaxf_flags(r); V_F = 0; C_F = 0;
+}
+:MOVF eaf_1, eaf_2 is opcode=0x50; eaf_1; eaf_2 [ pc_off = 1; ] {
+    local r:4 = eaf_1; eaf_2 = r; resvaxf_flags(r); V_F = 0;
+}
+:CMPF eaf_1, eaf_2 is opcode=0x51; eaf_1; eaf_2 [ pc_off = 1; ] {
+    cmpvaxf_flags(eaf_1, eaf_2);
+}
+:MNEGF eaf_1, eaf_2 is opcode=0x52; eaf_1; eaf_2 [ pc_off = 1; ] {
+    vax_neg_f(eaf_2, eaf_1);
+}
+:TSTF eaf_1 is opcode=0x53; eaf_1 [ pc_off = 1; ] {
+    resvaxf_flags(eaf_1); V_F = 0; C_F = 0;
+}
+:EMODF eaf_1, eab_2, eaf_3, eal_4, eaf_5 is opcode=0x54; eaf_1; eab_2; eaf_3; eal_4; eaf_5 [ pc_off = 1; ] {
+    local m1:4 = eaf_1;
+    local mx:1 = eab_2;
+    local m2:4 = eaf_3;
+    local ip:4 = vax_emodf_int(m1, mx, m2);
+    local fp:4 = vax_emodf_frac(m1, mx, m2);
+    eal_4 = ip;
+    eaf_5 = fp;
+    resvaxf_flags(fp);
+    V_F = 0; C_F = 0;
+}
+:POLYF eaf_1, eaw_2, eab_a_3 is opcode=0x55; eaf_1; eaw_2; eab_a_3 [ pc_off = 1; ] {
+    local deg:4 = zext(eaw_2);
+    local tbl:4 = eab_a_3;
+    local r:4 = vax_polyf(eaf_1, eaw_2, tbl);
+    R0 = r;
+    R1 = 0; R2 = 0;
+    R3 = tbl + ((deg + 1) * 4);
+    resvaxf_flags(r);
+    V_F = 0; C_F = 0;
+}
+:CVTFD eaf_1, ead_2 is opcode=0x56; eaf_1; ead_2 [ pc_off = 1; ] {
+    local r:8 = vax_ffloat_to_dfloat(eaf_1); ead_2 = r; resvaxd_flags(r); V_F = 0; C_F = 0;
+}
+
+# D_floating (64-bit, excess-128, 56-bit significand in [0.5, 1.0), PDP-11 word order)
+:ADDD2 ead_1, ead_2 is opcode=0x60; ead_1; ead_2 [ pc_off = 1; ] {
+    local res:8 = vax_dfloat_add(ead_2, ead_1); ead_2 = res; resvaxd_flags(res); V_F = 0; C_F = 0;
+}
+:ADDD3 ead_1, ead_2, ead_3 is opcode=0x61; ead_1; ead_2; ead_3 [ pc_off = 1; ] {
+    local res:8 = vax_dfloat_add(ead_1, ead_2); ead_3 = res; resvaxd_flags(res); V_F = 0; C_F = 0;
+}
+:SUBD2 ead_1, ead_2 is opcode=0x62; ead_1; ead_2 [ pc_off = 1; ] {
+    local res:8 = vax_dfloat_sub(ead_2, ead_1); ead_2 = res; resvaxd_flags(res); V_F = 0; C_F = 0;
+}
+:SUBD3 ead_1, ead_2, ead_3 is opcode=0x63; ead_1; ead_2; ead_3 [ pc_off = 1; ] {
+    local res:8 = vax_dfloat_sub(ead_2, ead_1); ead_3 = res; resvaxd_flags(res); V_F = 0; C_F = 0;
+}
+:MULD2 ead_1, ead_2 is opcode=0x64; ead_1; ead_2 [ pc_off = 1; ] {
+    local res:8 = vax_dfloat_mul(ead_2, ead_1); ead_2 = res; resvaxd_flags(res); V_F = 0; C_F = 0;
+}
+:MULD3 ead_1, ead_2, ead_3 is opcode=0x65; ead_1; ead_2; ead_3 [ pc_off = 1; ] {
+    local res:8 = vax_dfloat_mul(ead_1, ead_2); ead_3 = res; resvaxd_flags(res); V_F = 0; C_F = 0;
+}
+:DIVD2 ead_1, ead_2 is opcode=0x66; ead_1; ead_2 [ pc_off = 1; ] {
+    local res:8 = vax_dfloat_div(ead_2, ead_1); ead_2 = res; resvaxd_flags(res); V_F = 0; C_F = 0;
+}
+:DIVD3 ead_1, ead_2, ead_3 is opcode=0x67; ead_1; ead_2; ead_3 [ pc_off = 1; ] {
+    local res:8 = vax_dfloat_div(ead_2, ead_1); ead_3 = res; resvaxd_flags(res); V_F = 0; C_F = 0;
+}
+:CVTDB ead_1, eab_2 is opcode=0x68; ead_1; eab_2 [ pc_off = 1; ] {
+    local r:4 = vax_dfloat_to_int(ead_1); eab_2 = r:1; resflags(r:1); V_F = 0; C_F = 0;
+}
+:CVTDW ead_1, eaw_2 is opcode=0x69; ead_1; eaw_2 [ pc_off = 1; ] {
+    local r:4 = vax_dfloat_to_int(ead_1); eaw_2 = r:2; resflags(r:2); V_F = 0; C_F = 0;
+}
+:CVTDL ead_1, eal_2 is opcode=0x6a; ead_1; eal_2 [ pc_off = 1; ] {
+    local r:4 = vax_dfloat_to_int(ead_1); eal_2 = r; resflags(r); V_F = 0; C_F = 0;
+}
+:CVTRDL ead_1, eal_2 is opcode=0x6b; ead_1; eal_2 [ pc_off = 1; ] {
+    local r:4 = vax_dfloat_round_to_int(ead_1); eal_2 = r; resflags(r); V_F = 0; C_F = 0;
+}
+:CVTBD eab_1, ead_2 is opcode=0x6c; eab_1; ead_2 [ pc_off = 1; ] {
+    local s:4 = sext(eab_1); local r:8 = vax_int_to_dfloat(s); ead_2 = r; resvaxd_flags(r); V_F = 0; C_F = 0;
+}
+:CVTWD eaw_1, ead_2 is opcode=0x6d; eaw_1; ead_2 [ pc_off = 1; ] {
+    local s:4 = sext(eaw_1); local r:8 = vax_int_to_dfloat(s); ead_2 = r; resvaxd_flags(r); V_F = 0; C_F = 0;
+}
+:CVTLD eal_1, ead_2 is opcode=0x6e; eal_1; ead_2 [ pc_off = 1; ] {
+    local r:8 = vax_int_to_dfloat(eal_1); ead_2 = r; resvaxd_flags(r); V_F = 0; C_F = 0;
+}
+:MOVD ead_1, ead_2 is opcode=0x70; ead_1; ead_2 [ pc_off = 1; ] {
+    local r:8 = ead_1; ead_2 = r; resvaxd_flags(r); V_F = 0;
+}
+:CMPD ead_1, ead_2 is opcode=0x71; ead_1; ead_2 [ pc_off = 1; ] {
+    cmpvaxd_flags(ead_1, ead_2);
+}
+:MNEGD ead_1, ead_2 is opcode=0x72; ead_1; ead_2 [ pc_off = 1; ] {
+    vax_neg_d(ead_2, ead_1);
+}
+:TSTD ead_1 is opcode=0x73; ead_1 [ pc_off = 1; ] {
+    resvaxd_flags(ead_1); V_F = 0; C_F = 0;
+}
+:EMODD ead_1, eab_2, ead_3, eal_4, ead_5 is opcode=0x74; ead_1; eab_2; ead_3; eal_4; ead_5 [ pc_off = 1; ] {
+    local m1:8 = ead_1;
+    local mx:1 = eab_2;
+    local m2:8 = ead_3;
+    local ip:4 = vax_emodd_int(m1, mx, m2);
+    local fp:8 = vax_emodd_frac(m1, mx, m2);
+    eal_4 = ip;
+    ead_5 = fp;
+    resvaxd_flags(fp);
+    V_F = 0; C_F = 0;
+}
+:POLYD ead_1, eaw_2, eab_a_3 is opcode=0x75; ead_1; eaw_2; eab_a_3 [ pc_off = 1; ] {
+    local deg:4 = zext(eaw_2);
+    local tbl:4 = eab_a_3;
+    local r:8 = vax_polyd(ead_1, eaw_2, tbl);
+    R0_R1 = r;
+    R2 = 0;
+    R3 = tbl + ((deg + 1) * 8);
+    R4 = 0; R5 = 0;
+    resvaxd_flags(r);
+    V_F = 0; C_F = 0;
+}
+:CVTDF ead_1, eaf_2 is opcode=0x76; ead_1; eaf_2 [ pc_off = 1; ] {
+    local r:4 = vax_dfloat_to_ffloat(ead_1); eaf_2 = r; resvaxf_flags(r); V_F = 0; C_F = 0;
+}
+
+# G_floating (2-byte 0xFD opcodes, 64-bit, excess-1024, 53-bit significand, PDP-11 word order)
+:ADDG2 eag_1, eag_2 is opcode=0xfd; opcode=0x40; eag_1; eag_2 [ pc_off = 2; ] {
+    local res:8 = vax_gfloat_add(eag_2, eag_1); eag_2 = res; resvaxg_flags(res); V_F = 0; C_F = 0;
+}
+:ADDG3 eag_1, eag_2, eag_3 is opcode=0xfd; opcode=0x41; eag_1; eag_2; eag_3 [ pc_off = 2; ] {
+    local res:8 = vax_gfloat_add(eag_1, eag_2); eag_3 = res; resvaxg_flags(res); V_F = 0; C_F = 0;
+}
+:SUBG2 eag_1, eag_2 is opcode=0xfd; opcode=0x42; eag_1; eag_2 [ pc_off = 2; ] {
+    local res:8 = vax_gfloat_sub(eag_2, eag_1); eag_2 = res; resvaxg_flags(res); V_F = 0; C_F = 0;
+}
+:SUBG3 eag_1, eag_2, eag_3 is opcode=0xfd; opcode=0x43; eag_1; eag_2; eag_3 [ pc_off = 2; ] {
+    local res:8 = vax_gfloat_sub(eag_2, eag_1); eag_3 = res; resvaxg_flags(res); V_F = 0; C_F = 0;
+}
+:MULG2 eag_1, eag_2 is opcode=0xfd; opcode=0x44; eag_1; eag_2 [ pc_off = 2; ] {
+    local res:8 = vax_gfloat_mul(eag_2, eag_1); eag_2 = res; resvaxg_flags(res); V_F = 0; C_F = 0;
+}
+:MULG3 eag_1, eag_2, eag_3 is opcode=0xfd; opcode=0x45; eag_1; eag_2; eag_3 [ pc_off = 2; ] {
+    local res:8 = vax_gfloat_mul(eag_1, eag_2); eag_3 = res; resvaxg_flags(res); V_F = 0; C_F = 0;
+}
+:DIVG2 eag_1, eag_2 is opcode=0xfd; opcode=0x46; eag_1; eag_2 [ pc_off = 2; ] {
+    local res:8 = vax_gfloat_div(eag_2, eag_1); eag_2 = res; resvaxg_flags(res); V_F = 0; C_F = 0;
+}
+:DIVG3 eag_1, eag_2, eag_3 is opcode=0xfd; opcode=0x47; eag_1; eag_2; eag_3 [ pc_off = 2; ] {
+    local res:8 = vax_gfloat_div(eag_2, eag_1); eag_3 = res; resvaxg_flags(res); V_F = 0; C_F = 0;
+}
+:CVTGB eag_1, eab_2 is opcode=0xfd; opcode=0x48; eag_1; eab_2 [ pc_off = 2; ] {
+    local r:4 = vax_gfloat_to_int(eag_1); eab_2 = r:1; resflags(r:1); V_F = 0; C_F = 0;
+}
+:CVTGW eag_1, eaw_2 is opcode=0xfd; opcode=0x49; eag_1; eaw_2 [ pc_off = 2; ] {
+    local r:4 = vax_gfloat_to_int(eag_1); eaw_2 = r:2; resflags(r:2); V_F = 0; C_F = 0;
+}
+:CVTGL eag_1, eal_2 is opcode=0xfd; opcode=0x4a; eag_1; eal_2 [ pc_off = 2; ] {
+    local r:4 = vax_gfloat_to_int(eag_1); eal_2 = r; resflags(r); V_F = 0; C_F = 0;
+}
+:CVTRGL eag_1, eal_2 is opcode=0xfd; opcode=0x4b; eag_1; eal_2 [ pc_off = 2; ] {
+    local r:4 = vax_gfloat_round_to_int(eag_1); eal_2 = r; resflags(r); V_F = 0; C_F = 0;
+}
+:CVTBG eab_1, eag_2 is opcode=0xfd; opcode=0x4c; eab_1; eag_2 [ pc_off = 2; ] {
+    local s:4 = sext(eab_1); local r:8 = vax_int_to_gfloat(s); eag_2 = r; resvaxg_flags(r); V_F = 0; C_F = 0;
+}
+:CVTWG eaw_1, eag_2 is opcode=0xfd; opcode=0x4d; eaw_1; eag_2 [ pc_off = 2; ] {
+    local s:4 = sext(eaw_1); local r:8 = vax_int_to_gfloat(s); eag_2 = r; resvaxg_flags(r); V_F = 0; C_F = 0;
+}
+:CVTLG eal_1, eag_2 is opcode=0xfd; opcode=0x4e; eal_1; eag_2 [ pc_off = 2; ] {
+    local r:8 = vax_int_to_gfloat(eal_1); eag_2 = r; resvaxg_flags(r); V_F = 0; C_F = 0;
+}
+:MOVG eag_1, eag_2 is opcode=0xfd; opcode=0x50; eag_1; eag_2 [ pc_off = 2; ] {
+    local r:8 = eag_1; eag_2 = r; resvaxg_flags(r); V_F = 0;
+}
+:CMPG eag_1, eag_2 is opcode=0xfd; opcode=0x51; eag_1; eag_2 [ pc_off = 2; ] {
+    cmpvaxg_flags(eag_1, eag_2);
+}
+:MNEGG eag_1, eag_2 is opcode=0xfd; opcode=0x52; eag_1; eag_2 [ pc_off = 2; ] {
+    vax_neg_g(eag_2, eag_1);
+}
+:TSTG eag_1 is opcode=0xfd; opcode=0x53; eag_1 [ pc_off = 2; ] {
+    resvaxg_flags(eag_1); V_F = 0; C_F = 0;
+}
+:EMODG eag_1, eaw_2, eag_3, eal_4, eag_5 is opcode=0xfd; opcode=0x54; eag_1; eaw_2; eag_3; eal_4; eag_5 [ pc_off = 2; ] {
+    local m1:8 = eag_1;
+    local mx:2 = eaw_2;
+    local m2:8 = eag_3;
+    local ip:4 = vax_emodg_int(m1, mx, m2);
+    local fp:8 = vax_emodg_frac(m1, mx, m2);
+    eal_4 = ip;
+    eag_5 = fp;
+    resvaxg_flags(fp);
+    V_F = 0; C_F = 0;
+}
+:POLYG eag_1, eaw_2, eab_a_3 is opcode=0xfd; opcode=0x55; eag_1; eaw_2; eab_a_3 [ pc_off = 2; ] {
+    local deg:4 = zext(eaw_2);
+    local tbl:4 = eab_a_3;
+    local r:8 = vax_polyg(eag_1, eaw_2, tbl);
+    R0_R1 = r;
+    R2 = 0;
+    R3 = tbl + ((deg + 1) * 8);
+    R4 = 0; R5 = 0;
+    resvaxg_flags(r);
+    V_F = 0; C_F = 0;
+}
+:CVTGF eag_1, eaf_2 is opcode=0xfd; opcode=0x33; eag_1; eaf_2 [ pc_off = 2; ] {
+    local r:4 = vax_gfloat_to_ffloat(eag_1); eaf_2 = r; resvaxf_flags(r); V_F = 0; C_F = 0;
+}
+:CVTFG eaf_1, eag_2 is opcode=0xfd; opcode=0x99; eaf_1; eag_2 [ pc_off = 2; ] {
+    local r:8 = vax_ffloat_to_gfloat(eaf_1); eag_2 = r; resvaxg_flags(r); V_F = 0; C_F = 0;
+}
+
+# H_floating (2-byte 0xFD opcodes, 128-bit, excess-16384, 113-bit significand, PDP-11 word order)
+:ADDH2 eah_1, eah_2 is opcode=0xfd; opcode=0x60; eah_1; eah_2 [ pc_off = 2; ] {
+    local res:16 = vax_hfloat_add(eah_2, eah_1); eah_2 = res; resvaxh_flags(res); V_F = 0; C_F = 0;
+}
+:ADDH3 eah_1, eah_2, eah_3 is opcode=0xfd; opcode=0x61; eah_1; eah_2; eah_3 [ pc_off = 2; ] {
+    local res:16 = vax_hfloat_add(eah_1, eah_2); eah_3 = res; resvaxh_flags(res); V_F = 0; C_F = 0;
+}
+:SUBH2 eah_1, eah_2 is opcode=0xfd; opcode=0x62; eah_1; eah_2 [ pc_off = 2; ] {
+    local res:16 = vax_hfloat_sub(eah_2, eah_1); eah_2 = res; resvaxh_flags(res); V_F = 0; C_F = 0;
+}
+:SUBH3 eah_1, eah_2, eah_3 is opcode=0xfd; opcode=0x63; eah_1; eah_2; eah_3 [ pc_off = 2; ] {
+    local res:16 = vax_hfloat_sub(eah_2, eah_1); eah_3 = res; resvaxh_flags(res); V_F = 0; C_F = 0;
+}
+:MULH2 eah_1, eah_2 is opcode=0xfd; opcode=0x64; eah_1; eah_2 [ pc_off = 2; ] {
+    local res:16 = vax_hfloat_mul(eah_2, eah_1); eah_2 = res; resvaxh_flags(res); V_F = 0; C_F = 0;
+}
+:MULH3 eah_1, eah_2, eah_3 is opcode=0xfd; opcode=0x65; eah_1; eah_2; eah_3 [ pc_off = 2; ] {
+    local res:16 = vax_hfloat_mul(eah_1, eah_2); eah_3 = res; resvaxh_flags(res); V_F = 0; C_F = 0;
+}
+:DIVH2 eah_1, eah_2 is opcode=0xfd; opcode=0x66; eah_1; eah_2 [ pc_off = 2; ] {
+    local res:16 = vax_hfloat_div(eah_2, eah_1); eah_2 = res; resvaxh_flags(res); V_F = 0; C_F = 0;
+}
+:DIVH3 eah_1, eah_2, eah_3 is opcode=0xfd; opcode=0x67; eah_1; eah_2; eah_3 [ pc_off = 2; ] {
+    local res:16 = vax_hfloat_div(eah_2, eah_1); eah_3 = res; resvaxh_flags(res); V_F = 0; C_F = 0;
+}
+:CVTHB eah_1, eab_2 is opcode=0xfd; opcode=0x68; eah_1; eab_2 [ pc_off = 2; ] {
+    local r:4 = vax_hfloat_to_int(eah_1); eab_2 = r:1; resflags(r:1); V_F = 0; C_F = 0;
+}
+:CVTHW eah_1, eaw_2 is opcode=0xfd; opcode=0x69; eah_1; eaw_2 [ pc_off = 2; ] {
+    local r:4 = vax_hfloat_to_int(eah_1); eaw_2 = r:2; resflags(r:2); V_F = 0; C_F = 0;
+}
+:CVTHL eah_1, eal_2 is opcode=0xfd; opcode=0x6a; eah_1; eal_2 [ pc_off = 2; ] {
+    local r:4 = vax_hfloat_to_int(eah_1); eal_2 = r; resflags(r); V_F = 0; C_F = 0;
+}
+:CVTRHL eah_1, eal_2 is opcode=0xfd; opcode=0x6b; eah_1; eal_2 [ pc_off = 2; ] {
+    local r:4 = vax_hfloat_round_to_int(eah_1); eal_2 = r; resflags(r); V_F = 0; C_F = 0;
+}
+:CVTBH eab_1, eah_2 is opcode=0xfd; opcode=0x6c; eab_1; eah_2 [ pc_off = 2; ] {
+    local s:4 = sext(eab_1); local r:16 = vax_int_to_hfloat(s); eah_2 = r; resvaxh_flags(r); V_F = 0; C_F = 0;
+}
+:CVTWH eaw_1, eah_2 is opcode=0xfd; opcode=0x6d; eaw_1; eah_2 [ pc_off = 2; ] {
+    local s:4 = sext(eaw_1); local r:16 = vax_int_to_hfloat(s); eah_2 = r; resvaxh_flags(r); V_F = 0; C_F = 0;
+}
+:CVTLH eal_1, eah_2 is opcode=0xfd; opcode=0x6e; eal_1; eah_2 [ pc_off = 2; ] {
+    local r:16 = vax_int_to_hfloat(eal_1); eah_2 = r; resvaxh_flags(r); V_F = 0; C_F = 0;
+}
+:ACBH eah_1, eah_2, eah_3, braddr16 is opcode=0xfd; opcode=0x6f; eah_1; eah_2; eah_3; braddr16 [ pc_off = 2; ] {
+    acb_h(eah_1, eah_2, eah_3, braddr16);
+}
+:MOVH eah_1, eah_2 is opcode=0xfd; opcode=0x70; eah_1; eah_2 [ pc_off = 2; ] {
+    local r:16 = eah_1; eah_2 = r; resvaxh_flags(r); V_F = 0;
+}
+:CMPH eah_1, eah_2 is opcode=0xfd; opcode=0x71; eah_1; eah_2 [ pc_off = 2; ] {
+    cmpvaxh_flags(eah_1, eah_2);
+}
+:MNEGH eah_1, eah_2 is opcode=0xfd; opcode=0x72; eah_1; eah_2 [ pc_off = 2; ] {
+    vax_neg_h(eah_2, eah_1);
+}
+:TSTH eah_1 is opcode=0xfd; opcode=0x73; eah_1 [ pc_off = 2; ] {
+    resvaxh_flags(eah_1); V_F = 0; C_F = 0;
+}
+:EMODH eah_1, eaw_2, eah_3, eal_4, eah_5 is opcode=0xfd; opcode=0x74; eah_1; eaw_2; eah_3; eal_4; eah_5 [ pc_off = 2; ] {
+    local m1:16 = eah_1;
+    local mx:2 = eaw_2;
+    local m2:16 = eah_3;
+    local ip:4 = vax_emodh_int(m1, mx, m2);
+    local fp:16 = vax_emodh_frac(m1, mx, m2);
+    eal_4 = ip;
+    eah_5 = fp;
+    resvaxh_flags(fp);
+    V_F = 0; C_F = 0;
+}
+:POLYH eah_1, eaw_2, eab_a_3 is opcode=0xfd; opcode=0x75; eah_1; eaw_2; eab_a_3 [ pc_off = 2; ] {
+    local deg:4 = zext(eaw_2);
+    local tbl:4 = eab_a_3;
+    local r:16 = vax_polyh(eah_1, eaw_2, tbl);
+    R0_R3 = r;
+    R4 = 0;
+    R5 = tbl + ((deg + 1) * 16);
+    resvaxh_flags(r);
+    V_F = 0; C_F = 0;
+}
+:CVTFH eaf_1, eah_2 is opcode=0xfd; opcode=0x98; eaf_1; eah_2 [ pc_off = 2; ] {
+    local r:16 = vax_ffloat_to_hfloat(eaf_1); eah_2 = r; resvaxh_flags(r); V_F = 0; C_F = 0;
+}
+:CVTDH ead_1, eah_2 is opcode=0xfd; opcode=0x32; ead_1; eah_2 [ pc_off = 2; ] {
+    local r:16 = vax_dfloat_to_hfloat(ead_1); eah_2 = r; resvaxh_flags(r); V_F = 0; C_F = 0;
+}
+:CVTGH eag_1, eah_2 is opcode=0xfd; opcode=0x56; eag_1; eah_2 [ pc_off = 2; ] {
+    local r:16 = vax_gfloat_to_hfloat(eag_1); eah_2 = r; resvaxh_flags(r); V_F = 0; C_F = 0;
+}
+:CVTHF eah_1, eaf_2 is opcode=0xfd; opcode=0xf6; eah_1; eaf_2 [ pc_off = 2; ] {
+    local r:4 = vax_hfloat_to_ffloat(eah_1); eaf_2 = r; resvaxf_flags(r); V_F = 0; C_F = 0;
+}
+:CVTHD eah_1, ead_2 is opcode=0xfd; opcode=0xf7; eah_1; ead_2 [ pc_off = 2; ] {
+    local r:8 = vax_hfloat_to_dfloat(eah_1); ead_2 = r; resvaxd_flags(r); V_F = 0; C_F = 0;
+}
+:CVTHG eah_1, eag_2 is opcode=0xfd; opcode=0x76; eah_1; eag_2 [ pc_off = 2; ] {
+    local r:8 = vax_hfloat_to_gfloat(eah_1); eag_2 = r; resvaxg_flags(r); V_F = 0; C_F = 0;
+}
+
+#=========================================================================
+# Character-String Instructions
+#=========================================================================
+
+:MOVC3 eaw_1, eab_a_2, eab_a_3 is opcode=0x28; eaw_1; eab_a_2; eab_a_3 [ pc_off = 1; ] {
+    local len:4 = zext(eaw_1);
+    local src:4 = eab_a_2;
+    local dst:4 = eab_a_3;
+    local i:4 = 0;
+    if (src <= dst) goto <movc3_rev>;
+<movc3_fwd>
+    if (i >= len) goto <movc3_done>;
+    *:1 (dst + i) = *:1 (src + i);
+    i = i + 1;
+    goto <movc3_fwd>;
+<movc3_rev>
+    i = len;
+<movc3_rev_loop>
+    if (i == 0) goto <movc3_done>;
+    i = i - 1;
+    *:1 (dst + i) = *:1 (src + i);
+    goto <movc3_rev_loop>;
+<movc3_done>
+    R0 = 0;
+    R1 = src + len;
+    R2 = 0;
+    R3 = dst + len;
+    R4 = 0;
+    R5 = 0;
+    N_F = 0; Z_F = 1; V_F = 0; C_F = 0;
+}
+
+:MOVC5 eaw_1, eab_a_2, eab_3, eaw_4, eab_a_5 is opcode=0x2c; eaw_1; eab_a_2; eab_3; eaw_4; eab_a_5 [ pc_off = 1; ] {
+    local slen_w:2 = eaw_1;
+    local slen:4 = zext(slen_w);
+    local src:4 = eab_a_2;
+    local fill:1 = eab_3;
+    local dlen_w:2 = eaw_4;
+    local dlen:4 = zext(dlen_w);
+    local dst:4 = eab_a_5;
+    local clen:4 = slen;
+    if (dlen < clen) goto <mc5_use_dlen>;
+    goto <mc5_copy>;
+<mc5_use_dlen>
+    clen = dlen;
+<mc5_copy>
+    local i:4 = 0;
+    if (src <= dst) goto <mc5_rev>;
+<mc5_fwd>
+    if (i >= clen) goto <mc5_fill_start>;
+    *:1 (dst + i) = *:1 (src + i);
+    i = i + 1;
+    goto <mc5_fwd>;
+<mc5_rev>
+    i = clen;
+<mc5_rev_loop>
+    if (i == 0) goto <mc5_fill_start>;
+    i = i - 1;
+    *:1 (dst + i) = *:1 (src + i);
+    goto <mc5_rev_loop>;
+<mc5_fill_start>
+    i = clen;
+<mc5_fill>
+    if (i >= dlen) goto <mc5_done>;
+    *:1 (dst + i) = fill;
+    i = i + 1;
+    goto <mc5_fill>;
+<mc5_done>
+    R0 = slen - clen;
+    R1 = src + clen;
+    R2 = 0;
+    R3 = dst + dlen;
+    R4 = 0;
+    R5 = 0;
+    N_F = (slen_w s< dlen_w);
+    Z_F = (slen_w == dlen_w);
+    V_F = 0;
+    C_F = (slen_w < dlen_w);
+}
+
+:CMPC3 eaw_1, eab_a_2, eab_a_3 is opcode=0x29; eaw_1; eab_a_2; eab_a_3 [ pc_off = 1; ] {
+    local len:4 = zext(eaw_1);
+    local s1:4 = eab_a_2;
+    local s2:4 = eab_a_3;
+    local a:1 = 0;
+    local b:1 = 0;
+<cmpc3_loop>
+    if (len == 0) goto <cmpc3_eq>;
+    a = *:1 s1;
+    b = *:1 s2;
+    if (a != b) goto <cmpc3_ne>;
+    len = len - 1; s1 = s1 + 1; s2 = s2 + 1;
+    goto <cmpc3_loop>;
+<cmpc3_ne>
+    Z_F = 0; N_F = (a s< b); C_F = (a < b); V_F = 0;
+    goto <cmpc3_end>;
+<cmpc3_eq>
+    Z_F = 1; N_F = 0; C_F = 0; V_F = 0;
+<cmpc3_end>
+    R0 = len; R1 = s1; R2 = len; R3 = s2;
+}
+
+:CMPC5 eaw_1, eab_a_2, eab_3, eaw_4, eab_a_5 is opcode=0x2d; eaw_1; eab_a_2; eab_3; eaw_4; eab_a_5 [ pc_off = 1; ] {
+    local l1:4 = zext(eaw_1);
+    local s1:4 = eab_a_2;
+    local fill:1 = eab_3;
+    local l2:4 = zext(eaw_4);
+    local s2:4 = eab_a_5;
+    local a:1 = 0;
+    local b:1 = 0;
+<cmpc5_loop>
+    if ((l1 == 0) && (l2 == 0)) goto <cmpc5_eq>;
+    if (l1 == 0) goto <cmpc5_f1>;
+    a = *:1 s1; goto <cmpc5_c2>;
+<cmpc5_f1>
+    a = fill;
+<cmpc5_c2>
+    if (l2 == 0) goto <cmpc5_f2>;
+    b = *:1 s2; goto <cmpc5_cmp>;
+<cmpc5_f2>
+    b = fill;
+<cmpc5_cmp>
+    if (a != b) goto <cmpc5_ne>;
+    if (l1 == 0) goto <cmpc5_n1>;
+    l1 = l1 - 1; s1 = s1 + 1;
+<cmpc5_n1>
+    if (l2 == 0) goto <cmpc5_loop>;
+    l2 = l2 - 1; s2 = s2 + 1;
+    goto <cmpc5_loop>;
+<cmpc5_ne>
+    Z_F = 0; N_F = (a s< b); C_F = (a < b); V_F = 0;
+    goto <cmpc5_end>;
+<cmpc5_eq>
+    Z_F = 1; N_F = 0; C_F = 0; V_F = 0;
+<cmpc5_end>
+    R0 = l1; R1 = s1; R2 = l2; R3 = s2;
+}
+
+:LOCC eab_1, eaw_2, eab_a_3 is opcode=0x3a; eab_1; eaw_2; eab_a_3 [ pc_off = 1; ] {
+    local ch:1 = eab_1;
+    local len:4 = zext(eaw_2);
+    local ptr:4 = eab_a_3;
+<locc_loop>
+    if (len == 0) goto <locc_done>;
+    if (*:1 ptr == ch) goto <locc_done>;
+    len = len - 1; ptr = ptr + 1;
+    goto <locc_loop>;
+<locc_done>
+    Z_F = (len == 0); N_F = 0; V_F = 0; C_F = 0;
+    R0 = len; R1 = ptr;
+}
+
+:SKPC eab_1, eaw_2, eab_a_3 is opcode=0x3b; eab_1; eaw_2; eab_a_3 [ pc_off = 1; ] {
+    local ch:1 = eab_1;
+    local len:4 = zext(eaw_2);
+    local ptr:4 = eab_a_3;
+<skpc_loop>
+    if (len == 0) goto <skpc_done>;
+    if (*:1 ptr != ch) goto <skpc_done>;
+    len = len - 1; ptr = ptr + 1;
+    goto <skpc_loop>;
+<skpc_done>
+    Z_F = (len == 0); N_F = 0; V_F = 0; C_F = 0;
+    R0 = len; R1 = ptr;
+}
+
+:MATCHC eaw_1, eab_a_2, eaw_3, eab_a_4 is opcode=0x39; eaw_1; eab_a_2; eaw_3; eab_a_4 [ pc_off = 1; ] {
+    local olen:4 = zext(eaw_1);
+    local obj:4 = eab_a_2;
+    local slen:4 = zext(eaw_3);
+    local src:4 = eab_a_4;
+    local rem_o:4 = olen;
+    local p_o:4 = obj;
+    local p_s:4 = src;
+    local rem_s:4 = slen;
+<mc_loop>
+    if (rem_o == 0) goto <mc_found>;
+    if (rem_s < rem_o) goto <mc_notfound>;
+    if (*:1 p_o != *:1 p_s) goto <mc_mismatch>;
+    rem_o = rem_o - 1; p_o = p_o + 1; rem_s = rem_s - 1; p_s = p_s + 1;
+    goto <mc_loop>;
+<mc_mismatch>
+    local adv:4 = olen - rem_o;
+    p_o = obj;
+    rem_o = olen;
+    p_s = (p_s - adv) + 1;
+    rem_s = (rem_s + adv) - 1;
+    goto <mc_loop>;
+<mc_notfound>
+    p_s = p_s + rem_s;
+    rem_s = 0;
+<mc_found>
+    Z_F = (rem_o == 0); N_F = 0; V_F = 0; C_F = 0;
+    R0 = rem_o; R1 = p_o; R2 = rem_s; R3 = p_s;
+}
+
+:SCANC eaw_1, eab_a_2, eab_a_3, eab_4 is opcode=0x2a; eaw_1; eab_a_2; eab_a_3; eab_4 [ pc_off = 1; ] {
+    local len:4 = zext(eaw_1);
+    local ptr:4 = eab_a_2;
+    local tbl:4 = eab_a_3;
+    local msk:1 = eab_4;
+<scanc_loop>
+    if (len == 0) goto <scanc_done>;
+    local ch:4 = zext(*:1 ptr);
+    if ((*:1 (tbl + ch) & msk) != 0) goto <scanc_done>;
+    len = len - 1; ptr = ptr + 1;
+    goto <scanc_loop>;
+<scanc_done>
+    R0 = len; R1 = ptr; R2 = 0; R3 = tbl;
+    N_F = 0; Z_F = (len == 0); V_F = 0; C_F = 0;
+}
+:SPANC eaw_1, eab_a_2, eab_a_3, eab_4 is opcode=0x2b; eaw_1; eab_a_2; eab_a_3; eab_4 [ pc_off = 1; ] {
+    local len:4 = zext(eaw_1);
+    local ptr:4 = eab_a_2;
+    local tbl:4 = eab_a_3;
+    local msk:1 = eab_4;
+<spanc_loop>
+    if (len == 0) goto <spanc_done>;
+    local ch:4 = zext(*:1 ptr);
+    if ((*:1 (tbl + ch) & msk) == 0) goto <spanc_done>;
+    len = len - 1; ptr = ptr + 1;
+    goto <spanc_loop>;
+<spanc_done>
+    R0 = len; R1 = ptr; R2 = 0; R3 = tbl;
+    N_F = 0; Z_F = (len == 0); V_F = 0; C_F = 0;
+}
+:MOVTC eaw_1, eab_a_2, eab_3, eab_a_4, eaw_5, eab_a_6 is opcode=0x2e; eaw_1; eab_a_2; eab_3; eab_a_4; eaw_5; eab_a_6 [ pc_off = 1; ] {
+    local slen_w:2 = eaw_1;
+    local slen:4 = zext(slen_w);
+    local src:4 = eab_a_2;
+    local fill:1 = eab_3;
+    local tbl:4 = eab_a_4;
+    local dlen_w:2 = eaw_5;
+    local dlen:4 = zext(dlen_w);
+    local dst:4 = eab_a_6;
+    local clen:4 = slen;
+    if (dlen < clen) goto <mtc_use_dlen>;
+    goto <mtc_copy>;
+<mtc_use_dlen>
+    clen = dlen;
+<mtc_copy>
+    local i:4 = 0;
+    if (src <= dst) goto <mtc_rev>;
+<mtc_fwd>
+    if (i >= clen) goto <mtc_fill_start>;
+    local sb_f:4 = zext(*:1 (src + i));
+    *:1 (dst + i) = *:1 (tbl + sb_f);
+    i = i + 1;
+    goto <mtc_fwd>;
+<mtc_rev>
+    i = clen;
+<mtc_rev_loop>
+    if (i == 0) goto <mtc_fill_start>;
+    i = i - 1;
+    local sb_r:4 = zext(*:1 (src + i));
+    *:1 (dst + i) = *:1 (tbl + sb_r);
+    goto <mtc_rev_loop>;
+<mtc_fill_start>
+    i = clen;
+<mtc_fill>
+    if (i >= dlen) goto <mtc_done>;
+    *:1 (dst + i) = fill;
+    i = i + 1;
+    goto <mtc_fill>;
+<mtc_done>
+    R0 = slen - clen;
+    R1 = src + clen;
+    R2 = 0;
+    R3 = tbl;
+    R4 = 0;
+    R5 = dst + dlen;
+    N_F = (slen_w s< dlen_w);
+    Z_F = (slen_w == dlen_w);
+    V_F = 0;
+    C_F = (slen_w < dlen_w);
+}
+:MOVTUC eaw_1, eab_a_2, eab_3, eab_a_4, eaw_5, eab_a_6 is opcode=0x2f; eaw_1; eab_a_2; eab_3; eab_a_4; eaw_5; eab_a_6 [ pc_off = 1; ] {
+    local slen_w:2 = eaw_1;
+    local slen:4 = zext(slen_w);
+    local src:4 = eab_a_2;
+    local esc:1 = eab_3;
+    local tbl:4 = eab_a_4;
+    local dlen_w:2 = eaw_5;
+    local dlen:4 = zext(dlen_w);
+    local dst:4 = eab_a_6;
+    V_F = 0;
+<mtuc_loop>
+    if ((slen == 0) || (dlen == 0)) goto <mtuc_done>;
+    local sb:4 = zext(*:1 src);
+    local tb:1 = *:1 (tbl + sb);
+    if (tb == esc) goto <mtuc_esc>;
+    *:1 dst = tb;
+    src = src + 1; dst = dst + 1;
+    slen = slen - 1; dlen = dlen - 1;
+    goto <mtuc_loop>;
+<mtuc_esc>
+    V_F = 1;
+<mtuc_done>
+    R0 = slen;
+    R1 = src;
+    R2 = 0;
+    R3 = tbl;
+    R4 = dlen;
+    R5 = dst;
+    N_F = (slen_w s< dlen_w);
+    Z_F = (slen_w == dlen_w);
+    C_F = (slen_w < dlen_w);
+}
+
+#=========================================================================
+# CRC, Edit, and Decimal-String Instructions (Full Operand Decoding!)
+#=========================================================================
+
+:CRC eab_a_1, eal_2, eaw_3, eab_a_4 is opcode=0x0b; eab_a_1; eal_2; eaw_3; eab_a_4 [ pc_off = 1; ] {
+    R0 = vax_crc(eab_a_1, eal_2, eaw_3, eab_a_4); R1 = 0; R2 = 0; R3 = 0; resflags(R0); V_F = 0;
+}
+:EDITPC eaw_1, eab_a_2, eab_a_3, eab_a_4 is opcode=0x38; eaw_1; eab_a_2; eab_a_3; eab_a_4 [ pc_off = 1; ] {
+    vax_editpc(eaw_1, eab_a_2, eab_a_3, eab_a_4);
+}
+
+:ADDP4 eaw_1, eab_a_2, eaw_3, eab_a_4 is opcode=0x20; eaw_1; eab_a_2; eaw_3; eab_a_4 [ pc_off = 1; ] {
+    vax_addp4(eaw_1, eab_a_2, eaw_3, eab_a_4);
+}
+:ADDP6 eaw_1, eab_a_2, eaw_3, eab_a_4, eaw_5, eab_a_6 is opcode=0x21; eaw_1; eab_a_2; eaw_3; eab_a_4; eaw_5; eab_a_6 [ pc_off = 1; ] {
+    vax_addp6(eaw_1, eab_a_2, eaw_3, eab_a_4, eaw_5, eab_a_6);
+}
+:SUBP4 eaw_1, eab_a_2, eaw_3, eab_a_4 is opcode=0x22; eaw_1; eab_a_2; eaw_3; eab_a_4 [ pc_off = 1; ] {
+    vax_subp4(eaw_1, eab_a_2, eaw_3, eab_a_4);
+}
+:SUBP6 eaw_1, eab_a_2, eaw_3, eab_a_4, eaw_5, eab_a_6 is opcode=0x23; eaw_1; eab_a_2; eaw_3; eab_a_4; eaw_5; eab_a_6 [ pc_off = 1; ] {
+    vax_subp6(eaw_1, eab_a_2, eaw_3, eab_a_4, eaw_5, eab_a_6);
+}
+:CVTPT eaw_1, eab_a_2, eab_a_3, eaw_4, eab_a_5 is opcode=0x24; eaw_1; eab_a_2; eab_a_3; eaw_4; eab_a_5 [ pc_off = 1; ] {
+    vax_cvtpt(eaw_1, eab_a_2, eab_a_3, eaw_4, eab_a_5);
+}
+:MULP eaw_1, eab_a_2, eaw_3, eab_a_4, eaw_5, eab_a_6 is opcode=0x25; eaw_1; eab_a_2; eaw_3; eab_a_4; eaw_5; eab_a_6 [ pc_off = 1; ] {
+    vax_mulp(eaw_1, eab_a_2, eaw_3, eab_a_4, eaw_5, eab_a_6);
+}
+:CVTTP eaw_1, eab_a_2, eab_a_3, eaw_4, eab_a_5 is opcode=0x26; eaw_1; eab_a_2; eab_a_3; eaw_4; eab_a_5 [ pc_off = 1; ] {
+    vax_cvttp(eaw_1, eab_a_2, eab_a_3, eaw_4, eab_a_5);
+}
+:DIVP eaw_1, eab_a_2, eaw_3, eab_a_4, eaw_5, eab_a_6 is opcode=0x27; eaw_1; eab_a_2; eaw_3; eab_a_4; eaw_5; eab_a_6 [ pc_off = 1; ] {
+    vax_divp(eaw_1, eab_a_2, eaw_3, eab_a_4, eaw_5, eab_a_6);
+}
+:MOVP eaw_1, eab_a_2, eab_a_3 is opcode=0x34; eaw_1; eab_a_2; eab_a_3 [ pc_off = 1; ] {
+    vax_movp(eaw_1, eab_a_2, eab_a_3);
+}
+:CMPP3 eaw_1, eab_a_2, eab_a_3 is opcode=0x35; eaw_1; eab_a_2; eab_a_3 [ pc_off = 1; ] {
+    local s1:4 = eab_a_2;
+    local s2:4 = eab_a_3;
+    local cmp:1 = vax_cmpp3(eaw_1, s1, s2);
+    R0 = 0; R1 = s1; R2 = 0; R3 = s2;
+    N_F = (cmp s< 0); Z_F = (cmp == 0); V_F = 0; C_F = 0;
+}
+:CVTPL eaw_1, eab_a_2, eal_3 is opcode=0x36; eaw_1; eab_a_2; eal_3 [ pc_off = 1; ] {
+    eal_3 = vax_cvtpl(eaw_1, eab_a_2); resflags(eal_3); V_F = 0; C_F = 0;
+}
+:CMPP4 eaw_1, eab_a_2, eaw_3, eab_a_4 is opcode=0x37; eaw_1; eab_a_2; eaw_3; eab_a_4 [ pc_off = 1; ] {
+    local s1:4 = eab_a_2;
+    local s2:4 = eab_a_4;
+    local cmp:1 = vax_cmpp4(eaw_1, s1, eaw_3, s2);
+    R0 = 0; R1 = s1; R2 = 0; R3 = s2;
+    N_F = (cmp s< 0); Z_F = (cmp == 0); V_F = 0; C_F = 0;
+}
+:CVTPS eaw_1, eab_a_2, eaw_3, eab_a_4 is opcode=0x08; eaw_1; eab_a_2; eaw_3; eab_a_4 [ pc_off = 1; ] {
+    vax_cvtps(eaw_1, eab_a_2, eaw_3, eab_a_4);
+}
+:CVTSP eaw_1, eab_a_2, eaw_3, eab_a_4 is opcode=0x09; eaw_1; eab_a_2; eaw_3; eab_a_4 [ pc_off = 1; ] {
+    vax_cvtsp(eaw_1, eab_a_2, eaw_3, eab_a_4);
+}
+:ASHP eab_1, eaw_2, eab_a_3, eab_4, eaw_5, eab_a_6 is opcode=0xf8; eab_1; eaw_2; eab_a_3; eab_4; eaw_5; eab_a_6 [ pc_off = 1; ] {
+    vax_ashp(eab_1, eaw_2, eab_a_3, eab_4, eaw_5, eab_a_6);
+}
+:CVTLP eal_1, eaw_2, eab_a_3 is opcode=0xf9; eal_1; eaw_2; eab_a_3 [ pc_off = 1; ] {
+    vax_cvtlp(eal_1, eaw_2, eab_a_3);
+}
+
+#=========================================================================
+# System, Privilege, and Processor-Register Instructions
+#=========================================================================
+
+:PROBER eab_1, eaw_2, eab_a_3 is opcode=0x0c; eab_1; eaw_2; eab_a_3 [ pc_off = 1; ] {
+    Z_F = vax_prober(eab_1, eaw_2, eab_a_3);
+    N_F = 0; V_F = 0;
+}
+:PROBEW eab_1, eaw_2, eab_a_3 is opcode=0x0d; eab_1; eaw_2; eab_a_3 [ pc_off = 1; ] {
+    Z_F = vax_probew(eab_1, eaw_2, eab_a_3);
+    N_F = 0; V_F = 0;
+}
+
+:REI    is opcode=0x02 { vax_rei(); return [PC]; }
+:LDPCTX is opcode=0x06 { vax_ldpctx(); }
+:SVPCTX is opcode=0x07 { vax_svpctx(); }
+
+:CHMK eaw_1 is opcode=0xbc; eaw_1 [ pc_off = 1; ] { vax_chmk(eaw_1); }
+:CHME eaw_1 is opcode=0xbd; eaw_1 [ pc_off = 1; ] { vax_chme(eaw_1); }
+:CHMS eaw_1 is opcode=0xbe; eaw_1 [ pc_off = 1; ] { vax_chms(eaw_1); }
+:CHMU eaw_1 is opcode=0xbf; eaw_1 [ pc_off = 1; ] { vax_chmu(eaw_1); }
+
+# MTPR / MFPR: disjoint short-literal (0..63 -> direct IPR register) vs dynamic/extended
+# (mode67 != 0 -> bounds-checked < 64, else vax_mtpr/vax_mfpr; never accesses OOB past TBCHK)
+mtpr_dst_2: preg is preg67=0 & preg [ pc_off = pc_off + 1; ] {
+    preg = VBF_SRC;
+}
+mtpr_dst_2: eal_2 is mode67!=0 ... & eal_2 {
+    local ipr:4 = eal_2;
+    if (ipr >= 64) goto <mtpr_ext>;
+    local proff:4 = &KSP + (ipr * 4);
+    *[register]:4 proff = VBF_SRC;
+    goto <mtpr_done>;
+<mtpr_ext>
+    vax_mtpr(VBF_SRC, ipr);
+<mtpr_done>
+}
+
+:MTPR eal_1, mtpr_dst_2 is opcode=0xda; eal_1; mtpr_dst_2 [ pc_off = 1; ] {
+    build eal_1;
+    VBF_SRC = eal_1;
+    build mtpr_dst_2;
+}
+
+:MFPR preg, eal_2 is opcode=0xdb; preg67=0 & preg; eal_2 [ pc_off = 2; ] {
+    local v:4 = preg;
+    eal_2 = v;
+    resflags(v);
+    V_F = 0;
+}
+:MFPR eal_1, eal_2 is opcode=0xdb; mode67!=0 ... & eal_1; eal_2 [ pc_off = 1; ] {
+    local ipr:4 = eal_1;
+    local v:4 = 0;
+    if (ipr >= 64) goto <mfpr_ext>;
+    local proff:4 = &KSP + (ipr * 4);
+    v = *[register]:4 proff;
+    goto <mfpr_done>;
+<mfpr_ext>
+    v = vax_mfpr(ipr);
+<mfpr_done>
+    eal_2 = v;
+    resflags(v);
+    V_F = 0;
+}

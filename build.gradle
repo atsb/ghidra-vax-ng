@@ -1,20 +1,53 @@
 /* ###
- * IP: GHIDRA
- *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-apply from: "$rootProject.projectDir/gradle/distributableGhidraModule.gradle"
-apply from: "$rootProject.projectDir/gradle/processorProject.gradle"
-apply plugin: 'eclipse'
 
-eclipse.project.name = 'Processors VAX'
+// Build standalone Ghidra Extension:
+//   gradle -PGHIDRA_INSTALL_DIR=<path-to-ghidra> buildExtension
+//
+// Or set GHIDRA_INSTALL_DIR in the environment and run:
+//   gradle buildExtension
+
+def ghidraInstallDir
+
+if (System.env.GHIDRA_INSTALL_DIR) {
+    ghidraInstallDir = System.env.GHIDRA_INSTALL_DIR
+} else if (project.hasProperty("GHIDRA_INSTALL_DIR")) {
+    ghidraInstallDir = project.getProperty("GHIDRA_INSTALL_DIR")
+} else if (file("$rootProject.projectDir/gradle/distributableGhidraModule.gradle").exists()) {
+    // In-tree Ghidra build fallback
+    apply from: "$rootProject.projectDir/gradle/distributableGhidraModule.gradle"
+    apply from: "$rootProject.projectDir/gradle/processorProject.gradle"
+    return
+}
+
+if (ghidraInstallDir) {
+    apply from: new File(ghidraInstallDir).getCanonicalPath() + "/support/buildExtension.gradle"
+
+    // Compile SLEIGH specification (vax.slaspec -> vax.sla) before packaging
+    tasks.register('compileSleigh', JavaExec) {
+        group = "VAX"
+        description = "Compiles data/languages/vax.slaspec to data/languages/vax.sla"
+        mainClass = 'ghidra.pcodeCPort.slgh_compile.SleighCompile'
+        classpath = fileTree(dir: new File(ghidraInstallDir, 'Ghidra'), include: '**/*.jar')
+        args '-u', '-y', file('data/languages/vax.slaspec').absolutePath
+        inputs.files(fileTree('data/languages') { include '*.slaspec', '*.sinc' })
+        outputs.file(file('data/languages/vax.sla'))
+    }
+
+    tasks.named('buildExtension') {
+        dependsOn 'compileSleigh'
+    }
+} else {
+    throw new GradleException("GHIDRA_INSTALL_DIR is not defined! Pass -PGHIDRA_INSTALL_DIR=<path> or set GHIDRA_INSTALL_DIR.")
+}

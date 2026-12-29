@@ -1,12 +1,15 @@
-all: VAX/data/languages/vax.sla test
+# Self-Contained Makefile for ghidra-vax-ng (requires only stock GHIDRA_INSTALL_DIR + JDK)
 
-VAX/data/languages/vax.sla: VAX/data/languages/vax.slaspec 
-	/abuild/projects/Ghidra/ghidra/Ghidra/Features/Decompiler/src/decompile/cpp/sleigh_dbg $^
-	sleigh $^ $@
+all:
+	./build.sh all
+
+install:
+	./build.sh install
 
 test:
-	make -C tests
+	./build.sh test
 
 clean:
-	rm -rf VAX/data/languages/vax.sla
-	make -C tests clean
+	./build.sh clean
+
+.PHONY: all install test clean

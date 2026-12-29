@@ -1,0 +1,1485 @@
+# DEC VAX addressing modes with exact stock-Ghidra per-operand PC-relative tracking
+
+# Branch displacements (always the final operand of a branch instruction -> base is inst_next)
+braddr8:  loc is simm8  [ loc = inst_next + simm8; ]  { export *[ram]:4 loc; }
+braddr16: loc is simm16 [ loc = inst_next + simm16; ] { export *[ram]:4 loc; }
+
+# 128-bit immediate halves (two 64-bit quad tokens so Ghidra Scalar stays <= 64 bits)
+o_lo: imm64 is imm64 { export *[const]:8 imm64; }
+o_hi: imm64 is imm64 { export *[const]:8 imm64; }
+
+# Signed immediate displacement helpers
+offset8:  loc is simm8  [ loc = 0 + simm8; ]  { export *[const]:1 loc; }
+offset16: loc is simm16 [ loc = 0 + simm16; ] { export *[const]:2 loc; }
+offset32: loc is simm32 [ loc = 0 + simm32; ] { export *[const]:4 loc; }
+
+# --- Slot 1 PC-relative displacements & immediate-address helpers ---
+rel8_1:  loc is simm8  [ loc = inst_start + op1_end + simm8; ]  { export *[const]:4 loc; }
+rel16_1: loc is simm16 [ loc = inst_start + op1_end + simm16; ] { export *[const]:4 loc; }
+rel32_1: loc is simm32 [ loc = inst_start + op1_end + simm32; ] { export *[const]:4 loc; }
+immaloc1_1: loc is epsilon [ loc = inst_start + op1_end - 1; ] { export *[const]:4 loc; }
+imma1_1: "I^#"^imm8 is imm8 & immaloc1_1 { export immaloc1_1; }
+immaloc2_1: loc is epsilon [ loc = inst_start + op1_end - 2; ] { export *[const]:4 loc; }
+imma2_1: "I^#"^imm16 is imm16 & immaloc2_1 { export immaloc2_1; }
+immaloc4_1: loc is epsilon [ loc = inst_start + op1_end - 4; ] { export *[const]:4 loc; }
+imma4_1: "I^#"^imm32 is imm32 & immaloc4_1 { export immaloc4_1; }
+immaloc8_1: loc is epsilon [ loc = inst_start + op1_end - 8; ] { export *[const]:4 loc; }
+imma8_1: "I^#"^imm64 is imm64 & immaloc8_1 { export immaloc8_1; }
+immaloc16_1: loc is epsilon [ loc = inst_start + op1_end - 16; ] { export *[const]:4 loc; }
+imma16_1: "I^#"^o_hi^":"^o_lo is o_lo; o_hi & immaloc16_1 { export immaloc16_1; }
+
+# --- Slot 1 address operand (b, scale=1) ---
+eab_b_1: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eab_b_1: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 1; export reg; }
+eab_b_1: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 1; export ptr; }
+eab_b_1: imma1_1 is mode=8 & reg=15; imma1_1 [ op1_end = pc_off + 2; pc_off = pc_off + 2; ] { export imma1_1; }
+eab_b_1: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export tmp; }
+eab_b_1: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[const]:4 imm32; }
+eab_b_1: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export ptr; }
+eab_b_1: rel8_1 is mode=10 & reg=15; rel8_1 [ op1_end = pc_off + 2; pc_off = pc_off + 2; ] { export rel8_1; }
+eab_b_1: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export ptr; }
+eab_b_1: "@"^(rel8_1) is mode=11 & reg=15; rel8_1 [ op1_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_1; export ptr; }
+eab_b_1: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export ptr; }
+eab_b_1: rel16_1 is mode=12 & reg=15; rel16_1 [ op1_end = pc_off + 3; pc_off = pc_off + 3; ] { export rel16_1; }
+eab_b_1: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export ptr; }
+eab_b_1: "@"^(rel16_1) is mode=13 & reg=15; rel16_1 [ op1_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_1; export ptr; }
+eab_b_1: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export ptr; }
+eab_b_1: rel32_1 is mode=14 & reg=15; rel32_1 [ op1_end = pc_off + 5; pc_off = pc_off + 5; ] { export rel32_1; }
+eab_b_1: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export ptr; }
+eab_b_1: "@"^(rel32_1) is mode=15 & reg=15; rel32_1 [ op1_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_1; export ptr; }
+eab_a_1: eab_b_1 is eab_b_1 { export eab_b_1; }
+eab_a_1: eab_b_1[reg] is mode=4 & reg; eab_b_1 [ pc_off = pc_off + 1; ] { local ptr:4 = eab_b_1 + reg; export ptr; }
+
+# --- Slot 1 address operand (w, scale=2) ---
+eaw_b_1: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eaw_b_1: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 2; export reg; }
+eaw_b_1: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 2; export ptr; }
+eaw_b_1: imma2_1 is mode=8 & reg=15; imma2_1 [ op1_end = pc_off + 3; pc_off = pc_off + 3; ] { export imma2_1; }
+eaw_b_1: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export tmp; }
+eaw_b_1: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[const]:4 imm32; }
+eaw_b_1: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export ptr; }
+eaw_b_1: rel8_1 is mode=10 & reg=15; rel8_1 [ op1_end = pc_off + 2; pc_off = pc_off + 2; ] { export rel8_1; }
+eaw_b_1: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export ptr; }
+eaw_b_1: "@"^(rel8_1) is mode=11 & reg=15; rel8_1 [ op1_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_1; export ptr; }
+eaw_b_1: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export ptr; }
+eaw_b_1: rel16_1 is mode=12 & reg=15; rel16_1 [ op1_end = pc_off + 3; pc_off = pc_off + 3; ] { export rel16_1; }
+eaw_b_1: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export ptr; }
+eaw_b_1: "@"^(rel16_1) is mode=13 & reg=15; rel16_1 [ op1_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_1; export ptr; }
+eaw_b_1: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export ptr; }
+eaw_b_1: rel32_1 is mode=14 & reg=15; rel32_1 [ op1_end = pc_off + 5; pc_off = pc_off + 5; ] { export rel32_1; }
+eaw_b_1: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export ptr; }
+eaw_b_1: "@"^(rel32_1) is mode=15 & reg=15; rel32_1 [ op1_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_1; export ptr; }
+eaw_a_1: eaw_b_1 is eaw_b_1 { export eaw_b_1; }
+eaw_a_1: eaw_b_1[reg] is mode=4 & reg; eaw_b_1 [ pc_off = pc_off + 1; ] { local ptr:4 = eaw_b_1 + (2 * reg); export ptr; }
+
+# --- Slot 1 address operand (l, scale=4) ---
+eal_b_1: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eal_b_1: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 4; export reg; }
+eal_b_1: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 4; export ptr; }
+eal_b_1: imma4_1 is mode=8 & reg=15; imma4_1 [ op1_end = pc_off + 5; pc_off = pc_off + 5; ] { export imma4_1; }
+eal_b_1: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export tmp; }
+eal_b_1: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[const]:4 imm32; }
+eal_b_1: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export ptr; }
+eal_b_1: rel8_1 is mode=10 & reg=15; rel8_1 [ op1_end = pc_off + 2; pc_off = pc_off + 2; ] { export rel8_1; }
+eal_b_1: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export ptr; }
+eal_b_1: "@"^(rel8_1) is mode=11 & reg=15; rel8_1 [ op1_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_1; export ptr; }
+eal_b_1: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export ptr; }
+eal_b_1: rel16_1 is mode=12 & reg=15; rel16_1 [ op1_end = pc_off + 3; pc_off = pc_off + 3; ] { export rel16_1; }
+eal_b_1: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export ptr; }
+eal_b_1: "@"^(rel16_1) is mode=13 & reg=15; rel16_1 [ op1_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_1; export ptr; }
+eal_b_1: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export ptr; }
+eal_b_1: rel32_1 is mode=14 & reg=15; rel32_1 [ op1_end = pc_off + 5; pc_off = pc_off + 5; ] { export rel32_1; }
+eal_b_1: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export ptr; }
+eal_b_1: "@"^(rel32_1) is mode=15 & reg=15; rel32_1 [ op1_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_1; export ptr; }
+eal_a_1: eal_b_1 is eal_b_1 { export eal_b_1; }
+eal_a_1: eal_b_1[reg] is mode=4 & reg; eal_b_1 [ pc_off = pc_off + 1; ] { local ptr:4 = eal_b_1 + (4 * reg); export ptr; }
+
+# --- Slot 1 address operand (q, scale=8) ---
+eaq_b_1: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eaq_b_1: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 8; export reg; }
+eaq_b_1: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 8; export ptr; }
+eaq_b_1: imma8_1 is mode=8 & reg=15; imma8_1 [ op1_end = pc_off + 9; pc_off = pc_off + 9; ] { export imma8_1; }
+eaq_b_1: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export tmp; }
+eaq_b_1: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[const]:4 imm32; }
+eaq_b_1: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export ptr; }
+eaq_b_1: rel8_1 is mode=10 & reg=15; rel8_1 [ op1_end = pc_off + 2; pc_off = pc_off + 2; ] { export rel8_1; }
+eaq_b_1: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export ptr; }
+eaq_b_1: "@"^(rel8_1) is mode=11 & reg=15; rel8_1 [ op1_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_1; export ptr; }
+eaq_b_1: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export ptr; }
+eaq_b_1: rel16_1 is mode=12 & reg=15; rel16_1 [ op1_end = pc_off + 3; pc_off = pc_off + 3; ] { export rel16_1; }
+eaq_b_1: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export ptr; }
+eaq_b_1: "@"^(rel16_1) is mode=13 & reg=15; rel16_1 [ op1_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_1; export ptr; }
+eaq_b_1: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export ptr; }
+eaq_b_1: rel32_1 is mode=14 & reg=15; rel32_1 [ op1_end = pc_off + 5; pc_off = pc_off + 5; ] { export rel32_1; }
+eaq_b_1: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export ptr; }
+eaq_b_1: "@"^(rel32_1) is mode=15 & reg=15; rel32_1 [ op1_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_1; export ptr; }
+eaq_a_1: eaq_b_1 is eaq_b_1 { export eaq_b_1; }
+eaq_a_1: eaq_b_1[reg] is mode=4 & reg; eaq_b_1 [ pc_off = pc_off + 1; ] { local ptr:4 = eaq_b_1 + (8 * reg); export ptr; }
+
+# --- Slot 1 address operand (o, scale=16) ---
+eao_b_1: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eao_b_1: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 16; export reg; }
+eao_b_1: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 16; export ptr; }
+eao_b_1: imma16_1 is mode=8 & reg=15; imma16_1 [ op1_end = pc_off + 17; pc_off = pc_off + 17; ] { export imma16_1; }
+eao_b_1: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export tmp; }
+eao_b_1: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[const]:4 imm32; }
+eao_b_1: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export ptr; }
+eao_b_1: rel8_1 is mode=10 & reg=15; rel8_1 [ op1_end = pc_off + 2; pc_off = pc_off + 2; ] { export rel8_1; }
+eao_b_1: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export ptr; }
+eao_b_1: "@"^(rel8_1) is mode=11 & reg=15; rel8_1 [ op1_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_1; export ptr; }
+eao_b_1: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export ptr; }
+eao_b_1: rel16_1 is mode=12 & reg=15; rel16_1 [ op1_end = pc_off + 3; pc_off = pc_off + 3; ] { export rel16_1; }
+eao_b_1: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export ptr; }
+eao_b_1: "@"^(rel16_1) is mode=13 & reg=15; rel16_1 [ op1_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_1; export ptr; }
+eao_b_1: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export ptr; }
+eao_b_1: rel32_1 is mode=14 & reg=15; rel32_1 [ op1_end = pc_off + 5; pc_off = pc_off + 5; ] { export rel32_1; }
+eao_b_1: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export ptr; }
+eao_b_1: "@"^(rel32_1) is mode=15 & reg=15; rel32_1 [ op1_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_1; export ptr; }
+eao_a_1: eao_b_1 is eao_b_1 { export eao_b_1; }
+eao_a_1: eao_b_1[reg] is mode=4 & reg; eao_b_1 [ pc_off = pc_off + 1; ] { local ptr:4 = eao_b_1 + (16 * reg); export ptr; }
+
+# --- Slot 1 value operand (b, size=1, float=False) ---
+eab_1: "S^#"^litval is mode67=0 & litval [ pc_off = pc_off + 1; ] { export *[const]:1 litval; }
+eab_1: reg is mode=5 & reg & regb [ pc_off = pc_off + 1; ] { export regb; }
+eab_1: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:1 reg; }
+eab_1: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 1; export *:1 reg; }
+eab_1: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 1; export *:1 ptr; }
+eab_1: "I^#"^simm8 is mode=8 & reg=15; simm8 [ pc_off = pc_off + 2; ] { export *[const]:1 simm8; }
+eab_1: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:1 tmp; }
+eab_1: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:1 imm32; }
+eab_1: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:1 ptr; }
+eab_1: rel8_1 is mode=10 & reg=15; rel8_1 [ op1_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:1 rel8_1; }
+eab_1: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:1 ptr; }
+eab_1: "@"^(rel8_1) is mode=11 & reg=15; rel8_1 [ op1_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_1; export *:1 ptr; }
+eab_1: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:1 ptr; }
+eab_1: rel16_1 is mode=12 & reg=15; rel16_1 [ op1_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:1 rel16_1; }
+eab_1: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:1 ptr; }
+eab_1: "@"^(rel16_1) is mode=13 & reg=15; rel16_1 [ op1_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_1; export *:1 ptr; }
+eab_1: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:1 ptr; }
+eab_1: rel32_1 is mode=14 & reg=15; rel32_1 [ op1_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:1 rel32_1; }
+eab_1: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:1 ptr; }
+eab_1: "@"^(rel32_1) is mode=15 & reg=15; rel32_1 [ op1_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_1; export *:1 ptr; }
+eab_1: eab_b_1[reg] is mode=4 & reg; eab_b_1 [ pc_off = pc_off + 1; ] { local ptr:4 = eab_b_1 + reg; export *:1 ptr; }
+
+# --- Slot 1 value operand (w, size=2, float=False) ---
+eaw_1: "S^#"^litval is mode67=0 & litval [ pc_off = pc_off + 1; ] { export *[const]:2 litval; }
+eaw_1: reg is mode=5 & reg & regw [ pc_off = pc_off + 1; ] { export regw; }
+eaw_1: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:2 reg; }
+eaw_1: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 2; export *:2 reg; }
+eaw_1: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 2; export *:2 ptr; }
+eaw_1: "I^#"^simm16 is mode=8 & reg=15; simm16 [ pc_off = pc_off + 3; ] { export *[const]:2 simm16; }
+eaw_1: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:2 tmp; }
+eaw_1: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:2 imm32; }
+eaw_1: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:2 ptr; }
+eaw_1: rel8_1 is mode=10 & reg=15; rel8_1 [ op1_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:2 rel8_1; }
+eaw_1: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:2 ptr; }
+eaw_1: "@"^(rel8_1) is mode=11 & reg=15; rel8_1 [ op1_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_1; export *:2 ptr; }
+eaw_1: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:2 ptr; }
+eaw_1: rel16_1 is mode=12 & reg=15; rel16_1 [ op1_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:2 rel16_1; }
+eaw_1: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:2 ptr; }
+eaw_1: "@"^(rel16_1) is mode=13 & reg=15; rel16_1 [ op1_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_1; export *:2 ptr; }
+eaw_1: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:2 ptr; }
+eaw_1: rel32_1 is mode=14 & reg=15; rel32_1 [ op1_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:2 rel32_1; }
+eaw_1: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:2 ptr; }
+eaw_1: "@"^(rel32_1) is mode=15 & reg=15; rel32_1 [ op1_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_1; export *:2 ptr; }
+eaw_1: eaw_b_1[reg] is mode=4 & reg; eaw_b_1 [ pc_off = pc_off + 1; ] { local ptr:4 = eaw_b_1 + (2 * reg); export *:2 ptr; }
+
+# --- Slot 1 value operand (l, size=4, float=False) ---
+eal_1: "S^#"^litval is mode67=0 & litval [ pc_off = pc_off + 1; ] { export *[const]:4 litval; }
+eal_1: reg is mode=5 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eal_1: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:4 reg; }
+eal_1: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 4; export *:4 reg; }
+eal_1: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 4; export *:4 ptr; }
+eal_1: "I^#"^simm32 is mode=8 & reg=15; simm32 [ pc_off = pc_off + 5; ] { export *[const]:4 simm32; }
+eal_1: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:4 tmp; }
+eal_1: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:4 imm32; }
+eal_1: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:4 ptr; }
+eal_1: rel8_1 is mode=10 & reg=15; rel8_1 [ op1_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:4 rel8_1; }
+eal_1: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:4 ptr; }
+eal_1: "@"^(rel8_1) is mode=11 & reg=15; rel8_1 [ op1_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_1; export *:4 ptr; }
+eal_1: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:4 ptr; }
+eal_1: rel16_1 is mode=12 & reg=15; rel16_1 [ op1_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:4 rel16_1; }
+eal_1: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:4 ptr; }
+eal_1: "@"^(rel16_1) is mode=13 & reg=15; rel16_1 [ op1_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_1; export *:4 ptr; }
+eal_1: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:4 ptr; }
+eal_1: rel32_1 is mode=14 & reg=15; rel32_1 [ op1_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:4 rel32_1; }
+eal_1: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:4 ptr; }
+eal_1: "@"^(rel32_1) is mode=15 & reg=15; rel32_1 [ op1_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_1; export *:4 ptr; }
+eal_1: eal_b_1[reg] is mode=4 & reg; eal_b_1 [ pc_off = pc_off + 1; ] { local ptr:4 = eal_b_1 + (4 * reg); export *:4 ptr; }
+
+# --- Slot 1 value operand (q, size=8, float=False) ---
+eaq_1: "S^#"^litval is mode67=0 & litval [ pc_off = pc_off + 1; ] { export *[const]:8 litval; }
+eaq_1: reg is mode=5 & reg & regq [ pc_off = pc_off + 1; ] { export regq; }
+eaq_1: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:8 reg; }
+eaq_1: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 8; export *:8 reg; }
+eaq_1: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 8; export *:8 ptr; }
+eaq_1: "I^#"^simm64 is mode=8 & reg=15; simm64 [ pc_off = pc_off + 9; ] { export *[const]:8 simm64; }
+eaq_1: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:8 tmp; }
+eaq_1: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:8 imm32; }
+eaq_1: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:8 ptr; }
+eaq_1: rel8_1 is mode=10 & reg=15; rel8_1 [ op1_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:8 rel8_1; }
+eaq_1: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:8 ptr; }
+eaq_1: "@"^(rel8_1) is mode=11 & reg=15; rel8_1 [ op1_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_1; export *:8 ptr; }
+eaq_1: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:8 ptr; }
+eaq_1: rel16_1 is mode=12 & reg=15; rel16_1 [ op1_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:8 rel16_1; }
+eaq_1: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:8 ptr; }
+eaq_1: "@"^(rel16_1) is mode=13 & reg=15; rel16_1 [ op1_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_1; export *:8 ptr; }
+eaq_1: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:8 ptr; }
+eaq_1: rel32_1 is mode=14 & reg=15; rel32_1 [ op1_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:8 rel32_1; }
+eaq_1: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:8 ptr; }
+eaq_1: "@"^(rel32_1) is mode=15 & reg=15; rel32_1 [ op1_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_1; export *:8 ptr; }
+eaq_1: eaq_b_1[reg] is mode=4 & reg; eaq_b_1 [ pc_off = pc_off + 1; ] { local ptr:4 = eaq_b_1 + (8 * reg); export *:8 ptr; }
+
+# --- Slot 1 value operand (o, size=16, float=False) ---
+eao_1: "S^#"^litval is mode67=0 & litval [ pc_off = pc_off + 1; ] { export *[const]:16 litval; }
+eao_1: reg is mode=5 & reg & rego [ pc_off = pc_off + 1; ] { export rego; }
+eao_1: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:16 reg; }
+eao_1: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 16; export *:16 reg; }
+eao_1: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 16; export *:16 ptr; }
+eao_1: "I^#"^o_hi^":"^o_lo is mode=8 & reg=15; o_lo; o_hi & immaloc16_1 [ op1_end = pc_off + 17; pc_off = pc_off + 17; ] { export *[ram]:16 immaloc16_1; }
+eao_1: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:16 tmp; }
+eao_1: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:16 imm32; }
+eao_1: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:16 ptr; }
+eao_1: rel8_1 is mode=10 & reg=15; rel8_1 [ op1_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:16 rel8_1; }
+eao_1: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:16 ptr; }
+eao_1: "@"^(rel8_1) is mode=11 & reg=15; rel8_1 [ op1_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_1; export *:16 ptr; }
+eao_1: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:16 ptr; }
+eao_1: rel16_1 is mode=12 & reg=15; rel16_1 [ op1_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:16 rel16_1; }
+eao_1: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:16 ptr; }
+eao_1: "@"^(rel16_1) is mode=13 & reg=15; rel16_1 [ op1_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_1; export *:16 ptr; }
+eao_1: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:16 ptr; }
+eao_1: rel32_1 is mode=14 & reg=15; rel32_1 [ op1_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:16 rel32_1; }
+eao_1: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:16 ptr; }
+eao_1: "@"^(rel32_1) is mode=15 & reg=15; rel32_1 [ op1_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_1; export *:16 ptr; }
+eao_1: eao_b_1[reg] is mode=4 & reg; eao_b_1 [ pc_off = pc_off + 1; ] { local ptr:4 = eao_b_1 + (16 * reg); export *:16 ptr; }
+
+# --- Slot 1 value operand (f, size=4, F_floating: 8-bit excess-128 exponent) ---
+eaf_1: "S^#F("^litval^")" is mode67=0 & litval & lit_exp & lit_frac [ pc_off = pc_off + 1; ] { local e:4 = lit_exp; local f:4 = lit_frac; local v:4 = ((128:4 + e) << 7) | (f << 4); export v; }
+eaf_1: reg is mode=5 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eaf_1: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:4 reg; }
+eaf_1: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 4; export *:4 reg; }
+eaf_1: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 4; export *:4 ptr; }
+eaf_1: "I^#F("^imm32^")" is mode=8 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[const]:4 imm32; }
+eaf_1: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:4 tmp; }
+eaf_1: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:4 imm32; }
+eaf_1: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:4 ptr; }
+eaf_1: rel8_1 is mode=10 & reg=15; rel8_1 [ op1_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:4 rel8_1; }
+eaf_1: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:4 ptr; }
+eaf_1: "@"^(rel8_1) is mode=11 & reg=15; rel8_1 [ op1_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_1; export *:4 ptr; }
+eaf_1: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:4 ptr; }
+eaf_1: rel16_1 is mode=12 & reg=15; rel16_1 [ op1_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:4 rel16_1; }
+eaf_1: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:4 ptr; }
+eaf_1: "@"^(rel16_1) is mode=13 & reg=15; rel16_1 [ op1_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_1; export *:4 ptr; }
+eaf_1: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:4 ptr; }
+eaf_1: rel32_1 is mode=14 & reg=15; rel32_1 [ op1_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:4 rel32_1; }
+eaf_1: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:4 ptr; }
+eaf_1: "@"^(rel32_1) is mode=15 & reg=15; rel32_1 [ op1_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_1; export *:4 ptr; }
+eaf_1: eal_b_1[reg] is mode=4 & reg; eal_b_1 [ pc_off = pc_off + 1; ] { local ptr:4 = eal_b_1 + (4 * reg); export *:4 ptr; }
+
+# --- Slot 1 value operand (d, size=8, D_floating: 8-bit excess-128 exponent) ---
+ead_1: "S^#D("^litval^")" is mode67=0 & litval & lit_exp & lit_frac [ pc_off = pc_off + 1; ] { local e:8 = lit_exp; local f:8 = lit_frac; local v:8 = ((128:8 + e) << 7) | (f << 4); export v; }
+ead_1: reg is mode=5 & reg & regq [ pc_off = pc_off + 1; ] { export regq; }
+ead_1: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:8 reg; }
+ead_1: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 8; export *:8 reg; }
+ead_1: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 8; export *:8 ptr; }
+ead_1: "I^#D("^imm64^")" is mode=8 & reg=15; imm64 [ pc_off = pc_off + 9; ] { export *[const]:8 imm64; }
+ead_1: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:8 tmp; }
+ead_1: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:8 imm32; }
+ead_1: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:8 ptr; }
+ead_1: rel8_1 is mode=10 & reg=15; rel8_1 [ op1_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:8 rel8_1; }
+ead_1: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:8 ptr; }
+ead_1: "@"^(rel8_1) is mode=11 & reg=15; rel8_1 [ op1_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_1; export *:8 ptr; }
+ead_1: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:8 ptr; }
+ead_1: rel16_1 is mode=12 & reg=15; rel16_1 [ op1_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:8 rel16_1; }
+ead_1: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:8 ptr; }
+ead_1: "@"^(rel16_1) is mode=13 & reg=15; rel16_1 [ op1_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_1; export *:8 ptr; }
+ead_1: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:8 ptr; }
+ead_1: rel32_1 is mode=14 & reg=15; rel32_1 [ op1_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:8 rel32_1; }
+ead_1: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:8 ptr; }
+ead_1: "@"^(rel32_1) is mode=15 & reg=15; rel32_1 [ op1_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_1; export *:8 ptr; }
+ead_1: eaq_b_1[reg] is mode=4 & reg; eaq_b_1 [ pc_off = pc_off + 1; ] { local ptr:4 = eaq_b_1 + (8 * reg); export *:8 ptr; }
+
+# --- Slot 1 value operand (g, size=8, G_floating: 11-bit excess-1024 exponent) ---
+eag_1: "S^#G("^litval^")" is mode67=0 & litval & lit_exp & lit_frac [ pc_off = pc_off + 1; ] { local e:8 = lit_exp; local f:8 = lit_frac; local v:8 = ((1024:8 + e) << 4) | (f << 1); export v; }
+eag_1: reg is mode=5 & reg & regq [ pc_off = pc_off + 1; ] { export regq; }
+eag_1: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:8 reg; }
+eag_1: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 8; export *:8 reg; }
+eag_1: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 8; export *:8 ptr; }
+eag_1: "I^#G("^imm64^")" is mode=8 & reg=15; imm64 [ pc_off = pc_off + 9; ] { export *[const]:8 imm64; }
+eag_1: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:8 tmp; }
+eag_1: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:8 imm32; }
+eag_1: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:8 ptr; }
+eag_1: rel8_1 is mode=10 & reg=15; rel8_1 [ op1_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:8 rel8_1; }
+eag_1: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:8 ptr; }
+eag_1: "@"^(rel8_1) is mode=11 & reg=15; rel8_1 [ op1_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_1; export *:8 ptr; }
+eag_1: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:8 ptr; }
+eag_1: rel16_1 is mode=12 & reg=15; rel16_1 [ op1_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:8 rel16_1; }
+eag_1: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:8 ptr; }
+eag_1: "@"^(rel16_1) is mode=13 & reg=15; rel16_1 [ op1_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_1; export *:8 ptr; }
+eag_1: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:8 ptr; }
+eag_1: rel32_1 is mode=14 & reg=15; rel32_1 [ op1_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:8 rel32_1; }
+eag_1: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:8 ptr; }
+eag_1: "@"^(rel32_1) is mode=15 & reg=15; rel32_1 [ op1_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_1; export *:8 ptr; }
+eag_1: eaq_b_1[reg] is mode=4 & reg; eaq_b_1 [ pc_off = pc_off + 1; ] { local ptr:4 = eaq_b_1 + (8 * reg); export *:8 ptr; }
+
+# --- Slot 1 value operand (h, size=16, H_floating: 15-bit excess-16384 exponent) ---
+eah_1: "S^#H("^litval^")" is mode67=0 & litval & lit_exp & lit_frac [ pc_off = pc_off + 1; ] { local e:4 = lit_exp; local f:4 = lit_frac; local lo:4 = (16384:4 + e) | (f << 29); local v:16 = zext(lo); export v; }
+eah_1: reg is mode=5 & reg & rego [ pc_off = pc_off + 1; ] { export rego; }
+eah_1: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:16 reg; }
+eah_1: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 16; export *:16 reg; }
+eah_1: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 16; export *:16 ptr; }
+eah_1: "I^#H("^o_hi^":"^o_lo^")" is mode=8 & reg=15; o_lo; o_hi & immaloc16_1 [ op1_end = pc_off + 17; pc_off = pc_off + 17; ] { export *[ram]:16 immaloc16_1; }
+eah_1: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:16 tmp; }
+eah_1: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:16 imm32; }
+eah_1: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:16 ptr; }
+eah_1: rel8_1 is mode=10 & reg=15; rel8_1 [ op1_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:16 rel8_1; }
+eah_1: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:16 ptr; }
+eah_1: "@"^(rel8_1) is mode=11 & reg=15; rel8_1 [ op1_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_1; export *:16 ptr; }
+eah_1: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:16 ptr; }
+eah_1: rel16_1 is mode=12 & reg=15; rel16_1 [ op1_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:16 rel16_1; }
+eah_1: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:16 ptr; }
+eah_1: "@"^(rel16_1) is mode=13 & reg=15; rel16_1 [ op1_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_1; export *:16 ptr; }
+eah_1: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:16 ptr; }
+eah_1: rel32_1 is mode=14 & reg=15; rel32_1 [ op1_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:16 rel32_1; }
+eah_1: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:16 ptr; }
+eah_1: "@"^(rel32_1) is mode=15 & reg=15; rel32_1 [ op1_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_1; export *:16 ptr; }
+eah_1: eao_b_1[reg] is mode=4 & reg; eao_b_1 [ pc_off = pc_off + 1; ] { local ptr:4 = eao_b_1 + (16 * reg); export *:16 ptr; }
+# --- Slot 2 PC-relative displacements & immediate-address helpers ---
+rel8_2:  loc is simm8  [ loc = inst_start + op2_end + simm8; ]  { export *[const]:4 loc; }
+rel16_2: loc is simm16 [ loc = inst_start + op2_end + simm16; ] { export *[const]:4 loc; }
+rel32_2: loc is simm32 [ loc = inst_start + op2_end + simm32; ] { export *[const]:4 loc; }
+immaloc1_2: loc is epsilon [ loc = inst_start + op2_end - 1; ] { export *[const]:4 loc; }
+imma1_2: "I^#"^imm8 is imm8 & immaloc1_2 { export immaloc1_2; }
+immaloc2_2: loc is epsilon [ loc = inst_start + op2_end - 2; ] { export *[const]:4 loc; }
+imma2_2: "I^#"^imm16 is imm16 & immaloc2_2 { export immaloc2_2; }
+immaloc4_2: loc is epsilon [ loc = inst_start + op2_end - 4; ] { export *[const]:4 loc; }
+imma4_2: "I^#"^imm32 is imm32 & immaloc4_2 { export immaloc4_2; }
+immaloc8_2: loc is epsilon [ loc = inst_start + op2_end - 8; ] { export *[const]:4 loc; }
+imma8_2: "I^#"^imm64 is imm64 & immaloc8_2 { export immaloc8_2; }
+immaloc16_2: loc is epsilon [ loc = inst_start + op2_end - 16; ] { export *[const]:4 loc; }
+imma16_2: "I^#"^o_hi^":"^o_lo is o_lo; o_hi & immaloc16_2 { export immaloc16_2; }
+
+# --- Slot 2 address operand (b, scale=1) ---
+eab_b_2: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eab_b_2: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 1; export reg; }
+eab_b_2: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 1; export ptr; }
+eab_b_2: imma1_2 is mode=8 & reg=15; imma1_2 [ op2_end = pc_off + 2; pc_off = pc_off + 2; ] { export imma1_2; }
+eab_b_2: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export tmp; }
+eab_b_2: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[const]:4 imm32; }
+eab_b_2: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export ptr; }
+eab_b_2: rel8_2 is mode=10 & reg=15; rel8_2 [ op2_end = pc_off + 2; pc_off = pc_off + 2; ] { export rel8_2; }
+eab_b_2: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export ptr; }
+eab_b_2: "@"^(rel8_2) is mode=11 & reg=15; rel8_2 [ op2_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_2; export ptr; }
+eab_b_2: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export ptr; }
+eab_b_2: rel16_2 is mode=12 & reg=15; rel16_2 [ op2_end = pc_off + 3; pc_off = pc_off + 3; ] { export rel16_2; }
+eab_b_2: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export ptr; }
+eab_b_2: "@"^(rel16_2) is mode=13 & reg=15; rel16_2 [ op2_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_2; export ptr; }
+eab_b_2: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export ptr; }
+eab_b_2: rel32_2 is mode=14 & reg=15; rel32_2 [ op2_end = pc_off + 5; pc_off = pc_off + 5; ] { export rel32_2; }
+eab_b_2: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export ptr; }
+eab_b_2: "@"^(rel32_2) is mode=15 & reg=15; rel32_2 [ op2_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_2; export ptr; }
+eab_a_2: eab_b_2 is eab_b_2 { export eab_b_2; }
+eab_a_2: eab_b_2[reg] is mode=4 & reg; eab_b_2 [ pc_off = pc_off + 1; ] { local ptr:4 = eab_b_2 + reg; export ptr; }
+
+# --- Slot 2 address operand (w, scale=2) ---
+eaw_b_2: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eaw_b_2: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 2; export reg; }
+eaw_b_2: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 2; export ptr; }
+eaw_b_2: imma2_2 is mode=8 & reg=15; imma2_2 [ op2_end = pc_off + 3; pc_off = pc_off + 3; ] { export imma2_2; }
+eaw_b_2: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export tmp; }
+eaw_b_2: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[const]:4 imm32; }
+eaw_b_2: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export ptr; }
+eaw_b_2: rel8_2 is mode=10 & reg=15; rel8_2 [ op2_end = pc_off + 2; pc_off = pc_off + 2; ] { export rel8_2; }
+eaw_b_2: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export ptr; }
+eaw_b_2: "@"^(rel8_2) is mode=11 & reg=15; rel8_2 [ op2_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_2; export ptr; }
+eaw_b_2: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export ptr; }
+eaw_b_2: rel16_2 is mode=12 & reg=15; rel16_2 [ op2_end = pc_off + 3; pc_off = pc_off + 3; ] { export rel16_2; }
+eaw_b_2: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export ptr; }
+eaw_b_2: "@"^(rel16_2) is mode=13 & reg=15; rel16_2 [ op2_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_2; export ptr; }
+eaw_b_2: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export ptr; }
+eaw_b_2: rel32_2 is mode=14 & reg=15; rel32_2 [ op2_end = pc_off + 5; pc_off = pc_off + 5; ] { export rel32_2; }
+eaw_b_2: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export ptr; }
+eaw_b_2: "@"^(rel32_2) is mode=15 & reg=15; rel32_2 [ op2_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_2; export ptr; }
+
+# --- Slot 2 address operand (l, scale=4) ---
+eal_b_2: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eal_b_2: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 4; export reg; }
+eal_b_2: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 4; export ptr; }
+eal_b_2: imma4_2 is mode=8 & reg=15; imma4_2 [ op2_end = pc_off + 5; pc_off = pc_off + 5; ] { export imma4_2; }
+eal_b_2: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export tmp; }
+eal_b_2: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[const]:4 imm32; }
+eal_b_2: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export ptr; }
+eal_b_2: rel8_2 is mode=10 & reg=15; rel8_2 [ op2_end = pc_off + 2; pc_off = pc_off + 2; ] { export rel8_2; }
+eal_b_2: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export ptr; }
+eal_b_2: "@"^(rel8_2) is mode=11 & reg=15; rel8_2 [ op2_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_2; export ptr; }
+eal_b_2: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export ptr; }
+eal_b_2: rel16_2 is mode=12 & reg=15; rel16_2 [ op2_end = pc_off + 3; pc_off = pc_off + 3; ] { export rel16_2; }
+eal_b_2: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export ptr; }
+eal_b_2: "@"^(rel16_2) is mode=13 & reg=15; rel16_2 [ op2_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_2; export ptr; }
+eal_b_2: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export ptr; }
+eal_b_2: rel32_2 is mode=14 & reg=15; rel32_2 [ op2_end = pc_off + 5; pc_off = pc_off + 5; ] { export rel32_2; }
+eal_b_2: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export ptr; }
+eal_b_2: "@"^(rel32_2) is mode=15 & reg=15; rel32_2 [ op2_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_2; export ptr; }
+
+# --- Slot 2 address operand (q, scale=8) ---
+eaq_b_2: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eaq_b_2: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 8; export reg; }
+eaq_b_2: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 8; export ptr; }
+eaq_b_2: imma8_2 is mode=8 & reg=15; imma8_2 [ op2_end = pc_off + 9; pc_off = pc_off + 9; ] { export imma8_2; }
+eaq_b_2: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export tmp; }
+eaq_b_2: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[const]:4 imm32; }
+eaq_b_2: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export ptr; }
+eaq_b_2: rel8_2 is mode=10 & reg=15; rel8_2 [ op2_end = pc_off + 2; pc_off = pc_off + 2; ] { export rel8_2; }
+eaq_b_2: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export ptr; }
+eaq_b_2: "@"^(rel8_2) is mode=11 & reg=15; rel8_2 [ op2_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_2; export ptr; }
+eaq_b_2: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export ptr; }
+eaq_b_2: rel16_2 is mode=12 & reg=15; rel16_2 [ op2_end = pc_off + 3; pc_off = pc_off + 3; ] { export rel16_2; }
+eaq_b_2: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export ptr; }
+eaq_b_2: "@"^(rel16_2) is mode=13 & reg=15; rel16_2 [ op2_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_2; export ptr; }
+eaq_b_2: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export ptr; }
+eaq_b_2: rel32_2 is mode=14 & reg=15; rel32_2 [ op2_end = pc_off + 5; pc_off = pc_off + 5; ] { export rel32_2; }
+eaq_b_2: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export ptr; }
+eaq_b_2: "@"^(rel32_2) is mode=15 & reg=15; rel32_2 [ op2_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_2; export ptr; }
+eaq_a_2: eaq_b_2 is eaq_b_2 { export eaq_b_2; }
+eaq_a_2: eaq_b_2[reg] is mode=4 & reg; eaq_b_2 [ pc_off = pc_off + 1; ] { local ptr:4 = eaq_b_2 + (8 * reg); export ptr; }
+
+# --- Slot 2 address operand (o, scale=16) ---
+eao_b_2: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eao_b_2: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 16; export reg; }
+eao_b_2: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 16; export ptr; }
+eao_b_2: imma16_2 is mode=8 & reg=15; imma16_2 [ op2_end = pc_off + 17; pc_off = pc_off + 17; ] { export imma16_2; }
+eao_b_2: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export tmp; }
+eao_b_2: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[const]:4 imm32; }
+eao_b_2: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export ptr; }
+eao_b_2: rel8_2 is mode=10 & reg=15; rel8_2 [ op2_end = pc_off + 2; pc_off = pc_off + 2; ] { export rel8_2; }
+eao_b_2: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export ptr; }
+eao_b_2: "@"^(rel8_2) is mode=11 & reg=15; rel8_2 [ op2_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_2; export ptr; }
+eao_b_2: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export ptr; }
+eao_b_2: rel16_2 is mode=12 & reg=15; rel16_2 [ op2_end = pc_off + 3; pc_off = pc_off + 3; ] { export rel16_2; }
+eao_b_2: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export ptr; }
+eao_b_2: "@"^(rel16_2) is mode=13 & reg=15; rel16_2 [ op2_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_2; export ptr; }
+eao_b_2: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export ptr; }
+eao_b_2: rel32_2 is mode=14 & reg=15; rel32_2 [ op2_end = pc_off + 5; pc_off = pc_off + 5; ] { export rel32_2; }
+eao_b_2: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export ptr; }
+eao_b_2: "@"^(rel32_2) is mode=15 & reg=15; rel32_2 [ op2_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_2; export ptr; }
+
+# --- Slot 2 value operand (b, size=1, float=False) ---
+eab_2: "S^#"^litval is mode67=0 & litval [ pc_off = pc_off + 1; ] { export *[const]:1 litval; }
+eab_2: reg is mode=5 & reg & regb [ pc_off = pc_off + 1; ] { export regb; }
+eab_2: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:1 reg; }
+eab_2: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 1; export *:1 reg; }
+eab_2: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 1; export *:1 ptr; }
+eab_2: "I^#"^simm8 is mode=8 & reg=15; simm8 [ pc_off = pc_off + 2; ] { export *[const]:1 simm8; }
+eab_2: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:1 tmp; }
+eab_2: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:1 imm32; }
+eab_2: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:1 ptr; }
+eab_2: rel8_2 is mode=10 & reg=15; rel8_2 [ op2_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:1 rel8_2; }
+eab_2: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:1 ptr; }
+eab_2: "@"^(rel8_2) is mode=11 & reg=15; rel8_2 [ op2_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_2; export *:1 ptr; }
+eab_2: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:1 ptr; }
+eab_2: rel16_2 is mode=12 & reg=15; rel16_2 [ op2_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:1 rel16_2; }
+eab_2: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:1 ptr; }
+eab_2: "@"^(rel16_2) is mode=13 & reg=15; rel16_2 [ op2_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_2; export *:1 ptr; }
+eab_2: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:1 ptr; }
+eab_2: rel32_2 is mode=14 & reg=15; rel32_2 [ op2_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:1 rel32_2; }
+eab_2: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:1 ptr; }
+eab_2: "@"^(rel32_2) is mode=15 & reg=15; rel32_2 [ op2_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_2; export *:1 ptr; }
+eab_2: eab_b_2[reg] is mode=4 & reg; eab_b_2 [ pc_off = pc_off + 1; ] { local ptr:4 = eab_b_2 + reg; export *:1 ptr; }
+
+# --- Slot 2 value operand (w, size=2, float=False) ---
+eaw_2: "S^#"^litval is mode67=0 & litval [ pc_off = pc_off + 1; ] { export *[const]:2 litval; }
+eaw_2: reg is mode=5 & reg & regw [ pc_off = pc_off + 1; ] { export regw; }
+eaw_2: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:2 reg; }
+eaw_2: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 2; export *:2 reg; }
+eaw_2: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 2; export *:2 ptr; }
+eaw_2: "I^#"^simm16 is mode=8 & reg=15; simm16 [ pc_off = pc_off + 3; ] { export *[const]:2 simm16; }
+eaw_2: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:2 tmp; }
+eaw_2: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:2 imm32; }
+eaw_2: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:2 ptr; }
+eaw_2: rel8_2 is mode=10 & reg=15; rel8_2 [ op2_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:2 rel8_2; }
+eaw_2: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:2 ptr; }
+eaw_2: "@"^(rel8_2) is mode=11 & reg=15; rel8_2 [ op2_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_2; export *:2 ptr; }
+eaw_2: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:2 ptr; }
+eaw_2: rel16_2 is mode=12 & reg=15; rel16_2 [ op2_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:2 rel16_2; }
+eaw_2: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:2 ptr; }
+eaw_2: "@"^(rel16_2) is mode=13 & reg=15; rel16_2 [ op2_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_2; export *:2 ptr; }
+eaw_2: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:2 ptr; }
+eaw_2: rel32_2 is mode=14 & reg=15; rel32_2 [ op2_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:2 rel32_2; }
+eaw_2: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:2 ptr; }
+eaw_2: "@"^(rel32_2) is mode=15 & reg=15; rel32_2 [ op2_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_2; export *:2 ptr; }
+eaw_2: eaw_b_2[reg] is mode=4 & reg; eaw_b_2 [ pc_off = pc_off + 1; ] { local ptr:4 = eaw_b_2 + (2 * reg); export *:2 ptr; }
+
+# --- Slot 2 value operand (l, size=4, float=False) ---
+eal_2: "S^#"^litval is mode67=0 & litval [ pc_off = pc_off + 1; ] { export *[const]:4 litval; }
+eal_2: reg is mode=5 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eal_2: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:4 reg; }
+eal_2: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 4; export *:4 reg; }
+eal_2: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 4; export *:4 ptr; }
+eal_2: "I^#"^simm32 is mode=8 & reg=15; simm32 [ pc_off = pc_off + 5; ] { export *[const]:4 simm32; }
+eal_2: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:4 tmp; }
+eal_2: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:4 imm32; }
+eal_2: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:4 ptr; }
+eal_2: rel8_2 is mode=10 & reg=15; rel8_2 [ op2_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:4 rel8_2; }
+eal_2: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:4 ptr; }
+eal_2: "@"^(rel8_2) is mode=11 & reg=15; rel8_2 [ op2_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_2; export *:4 ptr; }
+eal_2: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:4 ptr; }
+eal_2: rel16_2 is mode=12 & reg=15; rel16_2 [ op2_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:4 rel16_2; }
+eal_2: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:4 ptr; }
+eal_2: "@"^(rel16_2) is mode=13 & reg=15; rel16_2 [ op2_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_2; export *:4 ptr; }
+eal_2: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:4 ptr; }
+eal_2: rel32_2 is mode=14 & reg=15; rel32_2 [ op2_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:4 rel32_2; }
+eal_2: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:4 ptr; }
+eal_2: "@"^(rel32_2) is mode=15 & reg=15; rel32_2 [ op2_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_2; export *:4 ptr; }
+eal_2: eal_b_2[reg] is mode=4 & reg; eal_b_2 [ pc_off = pc_off + 1; ] { local ptr:4 = eal_b_2 + (4 * reg); export *:4 ptr; }
+
+# --- Slot 2 value operand (q, size=8, float=False) ---
+eaq_2: "S^#"^litval is mode67=0 & litval [ pc_off = pc_off + 1; ] { export *[const]:8 litval; }
+eaq_2: reg is mode=5 & reg & regq [ pc_off = pc_off + 1; ] { export regq; }
+eaq_2: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:8 reg; }
+eaq_2: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 8; export *:8 reg; }
+eaq_2: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 8; export *:8 ptr; }
+eaq_2: "I^#"^simm64 is mode=8 & reg=15; simm64 [ pc_off = pc_off + 9; ] { export *[const]:8 simm64; }
+eaq_2: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:8 tmp; }
+eaq_2: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:8 imm32; }
+eaq_2: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:8 ptr; }
+eaq_2: rel8_2 is mode=10 & reg=15; rel8_2 [ op2_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:8 rel8_2; }
+eaq_2: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:8 ptr; }
+eaq_2: "@"^(rel8_2) is mode=11 & reg=15; rel8_2 [ op2_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_2; export *:8 ptr; }
+eaq_2: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:8 ptr; }
+eaq_2: rel16_2 is mode=12 & reg=15; rel16_2 [ op2_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:8 rel16_2; }
+eaq_2: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:8 ptr; }
+eaq_2: "@"^(rel16_2) is mode=13 & reg=15; rel16_2 [ op2_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_2; export *:8 ptr; }
+eaq_2: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:8 ptr; }
+eaq_2: rel32_2 is mode=14 & reg=15; rel32_2 [ op2_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:8 rel32_2; }
+eaq_2: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:8 ptr; }
+eaq_2: "@"^(rel32_2) is mode=15 & reg=15; rel32_2 [ op2_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_2; export *:8 ptr; }
+eaq_2: eaq_b_2[reg] is mode=4 & reg; eaq_b_2 [ pc_off = pc_off + 1; ] { local ptr:4 = eaq_b_2 + (8 * reg); export *:8 ptr; }
+
+# --- Slot 2 value operand (o, size=16, float=False) ---
+eao_2: "S^#"^litval is mode67=0 & litval [ pc_off = pc_off + 1; ] { export *[const]:16 litval; }
+eao_2: reg is mode=5 & reg & rego [ pc_off = pc_off + 1; ] { export rego; }
+eao_2: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:16 reg; }
+eao_2: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 16; export *:16 reg; }
+eao_2: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 16; export *:16 ptr; }
+eao_2: "I^#"^o_hi^":"^o_lo is mode=8 & reg=15; o_lo; o_hi & immaloc16_2 [ op2_end = pc_off + 17; pc_off = pc_off + 17; ] { export *[ram]:16 immaloc16_2; }
+eao_2: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:16 tmp; }
+eao_2: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:16 imm32; }
+eao_2: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:16 ptr; }
+eao_2: rel8_2 is mode=10 & reg=15; rel8_2 [ op2_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:16 rel8_2; }
+eao_2: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:16 ptr; }
+eao_2: "@"^(rel8_2) is mode=11 & reg=15; rel8_2 [ op2_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_2; export *:16 ptr; }
+eao_2: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:16 ptr; }
+eao_2: rel16_2 is mode=12 & reg=15; rel16_2 [ op2_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:16 rel16_2; }
+eao_2: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:16 ptr; }
+eao_2: "@"^(rel16_2) is mode=13 & reg=15; rel16_2 [ op2_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_2; export *:16 ptr; }
+eao_2: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:16 ptr; }
+eao_2: rel32_2 is mode=14 & reg=15; rel32_2 [ op2_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:16 rel32_2; }
+eao_2: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:16 ptr; }
+eao_2: "@"^(rel32_2) is mode=15 & reg=15; rel32_2 [ op2_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_2; export *:16 ptr; }
+eao_2: eao_b_2[reg] is mode=4 & reg; eao_b_2 [ pc_off = pc_off + 1; ] { local ptr:4 = eao_b_2 + (16 * reg); export *:16 ptr; }
+
+# --- Slot 2 value operand (f, size=4, F_floating: 8-bit excess-128 exponent) ---
+eaf_2: "S^#F("^litval^")" is mode67=0 & litval & lit_exp & lit_frac [ pc_off = pc_off + 1; ] { local e:4 = lit_exp; local f:4 = lit_frac; local v:4 = ((128:4 + e) << 7) | (f << 4); export v; }
+eaf_2: reg is mode=5 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eaf_2: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:4 reg; }
+eaf_2: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 4; export *:4 reg; }
+eaf_2: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 4; export *:4 ptr; }
+eaf_2: "I^#F("^imm32^")" is mode=8 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[const]:4 imm32; }
+eaf_2: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:4 tmp; }
+eaf_2: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:4 imm32; }
+eaf_2: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:4 ptr; }
+eaf_2: rel8_2 is mode=10 & reg=15; rel8_2 [ op2_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:4 rel8_2; }
+eaf_2: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:4 ptr; }
+eaf_2: "@"^(rel8_2) is mode=11 & reg=15; rel8_2 [ op2_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_2; export *:4 ptr; }
+eaf_2: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:4 ptr; }
+eaf_2: rel16_2 is mode=12 & reg=15; rel16_2 [ op2_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:4 rel16_2; }
+eaf_2: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:4 ptr; }
+eaf_2: "@"^(rel16_2) is mode=13 & reg=15; rel16_2 [ op2_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_2; export *:4 ptr; }
+eaf_2: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:4 ptr; }
+eaf_2: rel32_2 is mode=14 & reg=15; rel32_2 [ op2_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:4 rel32_2; }
+eaf_2: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:4 ptr; }
+eaf_2: "@"^(rel32_2) is mode=15 & reg=15; rel32_2 [ op2_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_2; export *:4 ptr; }
+eaf_2: eal_b_2[reg] is mode=4 & reg; eal_b_2 [ pc_off = pc_off + 1; ] { local ptr:4 = eal_b_2 + (4 * reg); export *:4 ptr; }
+
+# --- Slot 2 value operand (d, size=8, D_floating: 8-bit excess-128 exponent) ---
+ead_2: "S^#D("^litval^")" is mode67=0 & litval & lit_exp & lit_frac [ pc_off = pc_off + 1; ] { local e:8 = lit_exp; local f:8 = lit_frac; local v:8 = ((128:8 + e) << 7) | (f << 4); export v; }
+ead_2: reg is mode=5 & reg & regq [ pc_off = pc_off + 1; ] { export regq; }
+ead_2: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:8 reg; }
+ead_2: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 8; export *:8 reg; }
+ead_2: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 8; export *:8 ptr; }
+ead_2: "I^#D("^imm64^")" is mode=8 & reg=15; imm64 [ pc_off = pc_off + 9; ] { export *[const]:8 imm64; }
+ead_2: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:8 tmp; }
+ead_2: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:8 imm32; }
+ead_2: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:8 ptr; }
+ead_2: rel8_2 is mode=10 & reg=15; rel8_2 [ op2_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:8 rel8_2; }
+ead_2: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:8 ptr; }
+ead_2: "@"^(rel8_2) is mode=11 & reg=15; rel8_2 [ op2_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_2; export *:8 ptr; }
+ead_2: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:8 ptr; }
+ead_2: rel16_2 is mode=12 & reg=15; rel16_2 [ op2_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:8 rel16_2; }
+ead_2: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:8 ptr; }
+ead_2: "@"^(rel16_2) is mode=13 & reg=15; rel16_2 [ op2_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_2; export *:8 ptr; }
+ead_2: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:8 ptr; }
+ead_2: rel32_2 is mode=14 & reg=15; rel32_2 [ op2_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:8 rel32_2; }
+ead_2: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:8 ptr; }
+ead_2: "@"^(rel32_2) is mode=15 & reg=15; rel32_2 [ op2_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_2; export *:8 ptr; }
+ead_2: eaq_b_2[reg] is mode=4 & reg; eaq_b_2 [ pc_off = pc_off + 1; ] { local ptr:4 = eaq_b_2 + (8 * reg); export *:8 ptr; }
+
+# --- Slot 2 value operand (g, size=8, G_floating: 11-bit excess-1024 exponent) ---
+eag_2: "S^#G("^litval^")" is mode67=0 & litval & lit_exp & lit_frac [ pc_off = pc_off + 1; ] { local e:8 = lit_exp; local f:8 = lit_frac; local v:8 = ((1024:8 + e) << 4) | (f << 1); export v; }
+eag_2: reg is mode=5 & reg & regq [ pc_off = pc_off + 1; ] { export regq; }
+eag_2: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:8 reg; }
+eag_2: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 8; export *:8 reg; }
+eag_2: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 8; export *:8 ptr; }
+eag_2: "I^#G("^imm64^")" is mode=8 & reg=15; imm64 [ pc_off = pc_off + 9; ] { export *[const]:8 imm64; }
+eag_2: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:8 tmp; }
+eag_2: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:8 imm32; }
+eag_2: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:8 ptr; }
+eag_2: rel8_2 is mode=10 & reg=15; rel8_2 [ op2_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:8 rel8_2; }
+eag_2: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:8 ptr; }
+eag_2: "@"^(rel8_2) is mode=11 & reg=15; rel8_2 [ op2_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_2; export *:8 ptr; }
+eag_2: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:8 ptr; }
+eag_2: rel16_2 is mode=12 & reg=15; rel16_2 [ op2_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:8 rel16_2; }
+eag_2: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:8 ptr; }
+eag_2: "@"^(rel16_2) is mode=13 & reg=15; rel16_2 [ op2_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_2; export *:8 ptr; }
+eag_2: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:8 ptr; }
+eag_2: rel32_2 is mode=14 & reg=15; rel32_2 [ op2_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:8 rel32_2; }
+eag_2: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:8 ptr; }
+eag_2: "@"^(rel32_2) is mode=15 & reg=15; rel32_2 [ op2_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_2; export *:8 ptr; }
+eag_2: eaq_b_2[reg] is mode=4 & reg; eaq_b_2 [ pc_off = pc_off + 1; ] { local ptr:4 = eaq_b_2 + (8 * reg); export *:8 ptr; }
+
+# --- Slot 2 value operand (h, size=16, H_floating: 15-bit excess-16384 exponent) ---
+eah_2: "S^#H("^litval^")" is mode67=0 & litval & lit_exp & lit_frac [ pc_off = pc_off + 1; ] { local e:4 = lit_exp; local f:4 = lit_frac; local lo:4 = (16384:4 + e) | (f << 29); local v:16 = zext(lo); export v; }
+eah_2: reg is mode=5 & reg & rego [ pc_off = pc_off + 1; ] { export rego; }
+eah_2: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:16 reg; }
+eah_2: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 16; export *:16 reg; }
+eah_2: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 16; export *:16 ptr; }
+eah_2: "I^#H("^o_hi^":"^o_lo^")" is mode=8 & reg=15; o_lo; o_hi & immaloc16_2 [ op2_end = pc_off + 17; pc_off = pc_off + 17; ] { export *[ram]:16 immaloc16_2; }
+eah_2: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:16 tmp; }
+eah_2: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:16 imm32; }
+eah_2: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:16 ptr; }
+eah_2: rel8_2 is mode=10 & reg=15; rel8_2 [ op2_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:16 rel8_2; }
+eah_2: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:16 ptr; }
+eah_2: "@"^(rel8_2) is mode=11 & reg=15; rel8_2 [ op2_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_2; export *:16 ptr; }
+eah_2: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:16 ptr; }
+eah_2: rel16_2 is mode=12 & reg=15; rel16_2 [ op2_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:16 rel16_2; }
+eah_2: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:16 ptr; }
+eah_2: "@"^(rel16_2) is mode=13 & reg=15; rel16_2 [ op2_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_2; export *:16 ptr; }
+eah_2: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:16 ptr; }
+eah_2: rel32_2 is mode=14 & reg=15; rel32_2 [ op2_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:16 rel32_2; }
+eah_2: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:16 ptr; }
+eah_2: "@"^(rel32_2) is mode=15 & reg=15; rel32_2 [ op2_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_2; export *:16 ptr; }
+eah_2: eao_b_2[reg] is mode=4 & reg; eao_b_2 [ pc_off = pc_off + 1; ] { local ptr:4 = eao_b_2 + (16 * reg); export *:16 ptr; }
+# --- Slot 3 PC-relative displacements & immediate-address helpers ---
+rel8_3:  loc is simm8  [ loc = inst_start + op3_end + simm8; ]  { export *[const]:4 loc; }
+rel16_3: loc is simm16 [ loc = inst_start + op3_end + simm16; ] { export *[const]:4 loc; }
+rel32_3: loc is simm32 [ loc = inst_start + op3_end + simm32; ] { export *[const]:4 loc; }
+immaloc1_3: loc is epsilon [ loc = inst_start + op3_end - 1; ] { export *[const]:4 loc; }
+imma1_3: "I^#"^imm8 is imm8 & immaloc1_3 { export immaloc1_3; }
+immaloc2_3: loc is epsilon [ loc = inst_start + op3_end - 2; ] { export *[const]:4 loc; }
+imma2_3: "I^#"^imm16 is imm16 & immaloc2_3 { export immaloc2_3; }
+immaloc4_3: loc is epsilon [ loc = inst_start + op3_end - 4; ] { export *[const]:4 loc; }
+imma4_3: "I^#"^imm32 is imm32 & immaloc4_3 { export immaloc4_3; }
+immaloc8_3: loc is epsilon [ loc = inst_start + op3_end - 8; ] { export *[const]:4 loc; }
+imma8_3: "I^#"^imm64 is imm64 & immaloc8_3 { export immaloc8_3; }
+immaloc16_3: loc is epsilon [ loc = inst_start + op3_end - 16; ] { export *[const]:4 loc; }
+imma16_3: "I^#"^o_hi^":"^o_lo is o_lo; o_hi & immaloc16_3 { export immaloc16_3; }
+
+# --- Slot 3 address operand (b, scale=1) ---
+eab_b_3: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eab_b_3: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 1; export reg; }
+eab_b_3: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 1; export ptr; }
+eab_b_3: imma1_3 is mode=8 & reg=15; imma1_3 [ op3_end = pc_off + 2; pc_off = pc_off + 2; ] { export imma1_3; }
+eab_b_3: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export tmp; }
+eab_b_3: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[const]:4 imm32; }
+eab_b_3: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export ptr; }
+eab_b_3: rel8_3 is mode=10 & reg=15; rel8_3 [ op3_end = pc_off + 2; pc_off = pc_off + 2; ] { export rel8_3; }
+eab_b_3: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export ptr; }
+eab_b_3: "@"^(rel8_3) is mode=11 & reg=15; rel8_3 [ op3_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_3; export ptr; }
+eab_b_3: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export ptr; }
+eab_b_3: rel16_3 is mode=12 & reg=15; rel16_3 [ op3_end = pc_off + 3; pc_off = pc_off + 3; ] { export rel16_3; }
+eab_b_3: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export ptr; }
+eab_b_3: "@"^(rel16_3) is mode=13 & reg=15; rel16_3 [ op3_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_3; export ptr; }
+eab_b_3: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export ptr; }
+eab_b_3: rel32_3 is mode=14 & reg=15; rel32_3 [ op3_end = pc_off + 5; pc_off = pc_off + 5; ] { export rel32_3; }
+eab_b_3: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export ptr; }
+eab_b_3: "@"^(rel32_3) is mode=15 & reg=15; rel32_3 [ op3_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_3; export ptr; }
+eab_a_3: eab_b_3 is eab_b_3 { export eab_b_3; }
+eab_a_3: eab_b_3[reg] is mode=4 & reg; eab_b_3 [ pc_off = pc_off + 1; ] { local ptr:4 = eab_b_3 + reg; export ptr; }
+
+# --- Slot 3 address operand (w, scale=2) ---
+eaw_b_3: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eaw_b_3: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 2; export reg; }
+eaw_b_3: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 2; export ptr; }
+eaw_b_3: imma2_3 is mode=8 & reg=15; imma2_3 [ op3_end = pc_off + 3; pc_off = pc_off + 3; ] { export imma2_3; }
+eaw_b_3: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export tmp; }
+eaw_b_3: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[const]:4 imm32; }
+eaw_b_3: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export ptr; }
+eaw_b_3: rel8_3 is mode=10 & reg=15; rel8_3 [ op3_end = pc_off + 2; pc_off = pc_off + 2; ] { export rel8_3; }
+eaw_b_3: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export ptr; }
+eaw_b_3: "@"^(rel8_3) is mode=11 & reg=15; rel8_3 [ op3_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_3; export ptr; }
+eaw_b_3: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export ptr; }
+eaw_b_3: rel16_3 is mode=12 & reg=15; rel16_3 [ op3_end = pc_off + 3; pc_off = pc_off + 3; ] { export rel16_3; }
+eaw_b_3: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export ptr; }
+eaw_b_3: "@"^(rel16_3) is mode=13 & reg=15; rel16_3 [ op3_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_3; export ptr; }
+eaw_b_3: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export ptr; }
+eaw_b_3: rel32_3 is mode=14 & reg=15; rel32_3 [ op3_end = pc_off + 5; pc_off = pc_off + 5; ] { export rel32_3; }
+eaw_b_3: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export ptr; }
+eaw_b_3: "@"^(rel32_3) is mode=15 & reg=15; rel32_3 [ op3_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_3; export ptr; }
+
+# --- Slot 3 address operand (l, scale=4) ---
+eal_b_3: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eal_b_3: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 4; export reg; }
+eal_b_3: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 4; export ptr; }
+eal_b_3: imma4_3 is mode=8 & reg=15; imma4_3 [ op3_end = pc_off + 5; pc_off = pc_off + 5; ] { export imma4_3; }
+eal_b_3: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export tmp; }
+eal_b_3: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[const]:4 imm32; }
+eal_b_3: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export ptr; }
+eal_b_3: rel8_3 is mode=10 & reg=15; rel8_3 [ op3_end = pc_off + 2; pc_off = pc_off + 2; ] { export rel8_3; }
+eal_b_3: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export ptr; }
+eal_b_3: "@"^(rel8_3) is mode=11 & reg=15; rel8_3 [ op3_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_3; export ptr; }
+eal_b_3: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export ptr; }
+eal_b_3: rel16_3 is mode=12 & reg=15; rel16_3 [ op3_end = pc_off + 3; pc_off = pc_off + 3; ] { export rel16_3; }
+eal_b_3: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export ptr; }
+eal_b_3: "@"^(rel16_3) is mode=13 & reg=15; rel16_3 [ op3_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_3; export ptr; }
+eal_b_3: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export ptr; }
+eal_b_3: rel32_3 is mode=14 & reg=15; rel32_3 [ op3_end = pc_off + 5; pc_off = pc_off + 5; ] { export rel32_3; }
+eal_b_3: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export ptr; }
+eal_b_3: "@"^(rel32_3) is mode=15 & reg=15; rel32_3 [ op3_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_3; export ptr; }
+
+# --- Slot 3 address operand (q, scale=8) ---
+eaq_b_3: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eaq_b_3: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 8; export reg; }
+eaq_b_3: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 8; export ptr; }
+eaq_b_3: imma8_3 is mode=8 & reg=15; imma8_3 [ op3_end = pc_off + 9; pc_off = pc_off + 9; ] { export imma8_3; }
+eaq_b_3: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export tmp; }
+eaq_b_3: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[const]:4 imm32; }
+eaq_b_3: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export ptr; }
+eaq_b_3: rel8_3 is mode=10 & reg=15; rel8_3 [ op3_end = pc_off + 2; pc_off = pc_off + 2; ] { export rel8_3; }
+eaq_b_3: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export ptr; }
+eaq_b_3: "@"^(rel8_3) is mode=11 & reg=15; rel8_3 [ op3_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_3; export ptr; }
+eaq_b_3: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export ptr; }
+eaq_b_3: rel16_3 is mode=12 & reg=15; rel16_3 [ op3_end = pc_off + 3; pc_off = pc_off + 3; ] { export rel16_3; }
+eaq_b_3: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export ptr; }
+eaq_b_3: "@"^(rel16_3) is mode=13 & reg=15; rel16_3 [ op3_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_3; export ptr; }
+eaq_b_3: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export ptr; }
+eaq_b_3: rel32_3 is mode=14 & reg=15; rel32_3 [ op3_end = pc_off + 5; pc_off = pc_off + 5; ] { export rel32_3; }
+eaq_b_3: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export ptr; }
+eaq_b_3: "@"^(rel32_3) is mode=15 & reg=15; rel32_3 [ op3_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_3; export ptr; }
+
+# --- Slot 3 address operand (o, scale=16) ---
+eao_b_3: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eao_b_3: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 16; export reg; }
+eao_b_3: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 16; export ptr; }
+eao_b_3: imma16_3 is mode=8 & reg=15; imma16_3 [ op3_end = pc_off + 17; pc_off = pc_off + 17; ] { export imma16_3; }
+eao_b_3: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export tmp; }
+eao_b_3: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[const]:4 imm32; }
+eao_b_3: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export ptr; }
+eao_b_3: rel8_3 is mode=10 & reg=15; rel8_3 [ op3_end = pc_off + 2; pc_off = pc_off + 2; ] { export rel8_3; }
+eao_b_3: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export ptr; }
+eao_b_3: "@"^(rel8_3) is mode=11 & reg=15; rel8_3 [ op3_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_3; export ptr; }
+eao_b_3: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export ptr; }
+eao_b_3: rel16_3 is mode=12 & reg=15; rel16_3 [ op3_end = pc_off + 3; pc_off = pc_off + 3; ] { export rel16_3; }
+eao_b_3: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export ptr; }
+eao_b_3: "@"^(rel16_3) is mode=13 & reg=15; rel16_3 [ op3_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_3; export ptr; }
+eao_b_3: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export ptr; }
+eao_b_3: rel32_3 is mode=14 & reg=15; rel32_3 [ op3_end = pc_off + 5; pc_off = pc_off + 5; ] { export rel32_3; }
+eao_b_3: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export ptr; }
+eao_b_3: "@"^(rel32_3) is mode=15 & reg=15; rel32_3 [ op3_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_3; export ptr; }
+
+# --- Slot 3 value operand (b, size=1, float=False) ---
+eab_3: "S^#"^litval is mode67=0 & litval [ pc_off = pc_off + 1; ] { export *[const]:1 litval; }
+eab_3: reg is mode=5 & reg & regb [ pc_off = pc_off + 1; ] { export regb; }
+eab_3: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:1 reg; }
+eab_3: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 1; export *:1 reg; }
+eab_3: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 1; export *:1 ptr; }
+eab_3: "I^#"^simm8 is mode=8 & reg=15; simm8 [ pc_off = pc_off + 2; ] { export *[const]:1 simm8; }
+eab_3: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:1 tmp; }
+eab_3: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:1 imm32; }
+eab_3: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:1 ptr; }
+eab_3: rel8_3 is mode=10 & reg=15; rel8_3 [ op3_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:1 rel8_3; }
+eab_3: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:1 ptr; }
+eab_3: "@"^(rel8_3) is mode=11 & reg=15; rel8_3 [ op3_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_3; export *:1 ptr; }
+eab_3: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:1 ptr; }
+eab_3: rel16_3 is mode=12 & reg=15; rel16_3 [ op3_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:1 rel16_3; }
+eab_3: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:1 ptr; }
+eab_3: "@"^(rel16_3) is mode=13 & reg=15; rel16_3 [ op3_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_3; export *:1 ptr; }
+eab_3: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:1 ptr; }
+eab_3: rel32_3 is mode=14 & reg=15; rel32_3 [ op3_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:1 rel32_3; }
+eab_3: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:1 ptr; }
+eab_3: "@"^(rel32_3) is mode=15 & reg=15; rel32_3 [ op3_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_3; export *:1 ptr; }
+eab_3: eab_b_3[reg] is mode=4 & reg; eab_b_3 [ pc_off = pc_off + 1; ] { local ptr:4 = eab_b_3 + reg; export *:1 ptr; }
+
+# --- Slot 3 value operand (w, size=2, float=False) ---
+eaw_3: "S^#"^litval is mode67=0 & litval [ pc_off = pc_off + 1; ] { export *[const]:2 litval; }
+eaw_3: reg is mode=5 & reg & regw [ pc_off = pc_off + 1; ] { export regw; }
+eaw_3: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:2 reg; }
+eaw_3: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 2; export *:2 reg; }
+eaw_3: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 2; export *:2 ptr; }
+eaw_3: "I^#"^simm16 is mode=8 & reg=15; simm16 [ pc_off = pc_off + 3; ] { export *[const]:2 simm16; }
+eaw_3: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:2 tmp; }
+eaw_3: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:2 imm32; }
+eaw_3: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:2 ptr; }
+eaw_3: rel8_3 is mode=10 & reg=15; rel8_3 [ op3_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:2 rel8_3; }
+eaw_3: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:2 ptr; }
+eaw_3: "@"^(rel8_3) is mode=11 & reg=15; rel8_3 [ op3_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_3; export *:2 ptr; }
+eaw_3: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:2 ptr; }
+eaw_3: rel16_3 is mode=12 & reg=15; rel16_3 [ op3_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:2 rel16_3; }
+eaw_3: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:2 ptr; }
+eaw_3: "@"^(rel16_3) is mode=13 & reg=15; rel16_3 [ op3_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_3; export *:2 ptr; }
+eaw_3: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:2 ptr; }
+eaw_3: rel32_3 is mode=14 & reg=15; rel32_3 [ op3_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:2 rel32_3; }
+eaw_3: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:2 ptr; }
+eaw_3: "@"^(rel32_3) is mode=15 & reg=15; rel32_3 [ op3_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_3; export *:2 ptr; }
+eaw_3: eaw_b_3[reg] is mode=4 & reg; eaw_b_3 [ pc_off = pc_off + 1; ] { local ptr:4 = eaw_b_3 + (2 * reg); export *:2 ptr; }
+
+# --- Slot 3 value operand (l, size=4, float=False) ---
+eal_3: "S^#"^litval is mode67=0 & litval [ pc_off = pc_off + 1; ] { export *[const]:4 litval; }
+eal_3: reg is mode=5 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eal_3: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:4 reg; }
+eal_3: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 4; export *:4 reg; }
+eal_3: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 4; export *:4 ptr; }
+eal_3: "I^#"^simm32 is mode=8 & reg=15; simm32 [ pc_off = pc_off + 5; ] { export *[const]:4 simm32; }
+eal_3: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:4 tmp; }
+eal_3: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:4 imm32; }
+eal_3: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:4 ptr; }
+eal_3: rel8_3 is mode=10 & reg=15; rel8_3 [ op3_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:4 rel8_3; }
+eal_3: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:4 ptr; }
+eal_3: "@"^(rel8_3) is mode=11 & reg=15; rel8_3 [ op3_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_3; export *:4 ptr; }
+eal_3: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:4 ptr; }
+eal_3: rel16_3 is mode=12 & reg=15; rel16_3 [ op3_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:4 rel16_3; }
+eal_3: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:4 ptr; }
+eal_3: "@"^(rel16_3) is mode=13 & reg=15; rel16_3 [ op3_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_3; export *:4 ptr; }
+eal_3: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:4 ptr; }
+eal_3: rel32_3 is mode=14 & reg=15; rel32_3 [ op3_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:4 rel32_3; }
+eal_3: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:4 ptr; }
+eal_3: "@"^(rel32_3) is mode=15 & reg=15; rel32_3 [ op3_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_3; export *:4 ptr; }
+eal_3: eal_b_3[reg] is mode=4 & reg; eal_b_3 [ pc_off = pc_off + 1; ] { local ptr:4 = eal_b_3 + (4 * reg); export *:4 ptr; }
+
+# --- Slot 3 value operand (q, size=8, float=False) ---
+eaq_3: "S^#"^litval is mode67=0 & litval [ pc_off = pc_off + 1; ] { export *[const]:8 litval; }
+eaq_3: reg is mode=5 & reg & regq [ pc_off = pc_off + 1; ] { export regq; }
+eaq_3: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:8 reg; }
+eaq_3: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 8; export *:8 reg; }
+eaq_3: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 8; export *:8 ptr; }
+eaq_3: "I^#"^simm64 is mode=8 & reg=15; simm64 [ pc_off = pc_off + 9; ] { export *[const]:8 simm64; }
+eaq_3: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:8 tmp; }
+eaq_3: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:8 imm32; }
+eaq_3: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:8 ptr; }
+eaq_3: rel8_3 is mode=10 & reg=15; rel8_3 [ op3_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:8 rel8_3; }
+eaq_3: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:8 ptr; }
+eaq_3: "@"^(rel8_3) is mode=11 & reg=15; rel8_3 [ op3_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_3; export *:8 ptr; }
+eaq_3: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:8 ptr; }
+eaq_3: rel16_3 is mode=12 & reg=15; rel16_3 [ op3_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:8 rel16_3; }
+eaq_3: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:8 ptr; }
+eaq_3: "@"^(rel16_3) is mode=13 & reg=15; rel16_3 [ op3_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_3; export *:8 ptr; }
+eaq_3: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:8 ptr; }
+eaq_3: rel32_3 is mode=14 & reg=15; rel32_3 [ op3_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:8 rel32_3; }
+eaq_3: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:8 ptr; }
+eaq_3: "@"^(rel32_3) is mode=15 & reg=15; rel32_3 [ op3_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_3; export *:8 ptr; }
+eaq_3: eaq_b_3[reg] is mode=4 & reg; eaq_b_3 [ pc_off = pc_off + 1; ] { local ptr:4 = eaq_b_3 + (8 * reg); export *:8 ptr; }
+
+# --- Slot 3 value operand (f, size=4, F_floating: 8-bit excess-128 exponent) ---
+eaf_3: "S^#F("^litval^")" is mode67=0 & litval & lit_exp & lit_frac [ pc_off = pc_off + 1; ] { local e:4 = lit_exp; local f:4 = lit_frac; local v:4 = ((128:4 + e) << 7) | (f << 4); export v; }
+eaf_3: reg is mode=5 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eaf_3: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:4 reg; }
+eaf_3: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 4; export *:4 reg; }
+eaf_3: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 4; export *:4 ptr; }
+eaf_3: "I^#F("^imm32^")" is mode=8 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[const]:4 imm32; }
+eaf_3: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:4 tmp; }
+eaf_3: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:4 imm32; }
+eaf_3: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:4 ptr; }
+eaf_3: rel8_3 is mode=10 & reg=15; rel8_3 [ op3_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:4 rel8_3; }
+eaf_3: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:4 ptr; }
+eaf_3: "@"^(rel8_3) is mode=11 & reg=15; rel8_3 [ op3_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_3; export *:4 ptr; }
+eaf_3: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:4 ptr; }
+eaf_3: rel16_3 is mode=12 & reg=15; rel16_3 [ op3_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:4 rel16_3; }
+eaf_3: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:4 ptr; }
+eaf_3: "@"^(rel16_3) is mode=13 & reg=15; rel16_3 [ op3_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_3; export *:4 ptr; }
+eaf_3: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:4 ptr; }
+eaf_3: rel32_3 is mode=14 & reg=15; rel32_3 [ op3_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:4 rel32_3; }
+eaf_3: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:4 ptr; }
+eaf_3: "@"^(rel32_3) is mode=15 & reg=15; rel32_3 [ op3_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_3; export *:4 ptr; }
+eaf_3: eal_b_3[reg] is mode=4 & reg; eal_b_3 [ pc_off = pc_off + 1; ] { local ptr:4 = eal_b_3 + (4 * reg); export *:4 ptr; }
+
+# --- Slot 3 value operand (d, size=8, D_floating: 8-bit excess-128 exponent) ---
+ead_3: "S^#D("^litval^")" is mode67=0 & litval & lit_exp & lit_frac [ pc_off = pc_off + 1; ] { local e:8 = lit_exp; local f:8 = lit_frac; local v:8 = ((128:8 + e) << 7) | (f << 4); export v; }
+ead_3: reg is mode=5 & reg & regq [ pc_off = pc_off + 1; ] { export regq; }
+ead_3: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:8 reg; }
+ead_3: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 8; export *:8 reg; }
+ead_3: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 8; export *:8 ptr; }
+ead_3: "I^#D("^imm64^")" is mode=8 & reg=15; imm64 [ pc_off = pc_off + 9; ] { export *[const]:8 imm64; }
+ead_3: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:8 tmp; }
+ead_3: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:8 imm32; }
+ead_3: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:8 ptr; }
+ead_3: rel8_3 is mode=10 & reg=15; rel8_3 [ op3_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:8 rel8_3; }
+ead_3: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:8 ptr; }
+ead_3: "@"^(rel8_3) is mode=11 & reg=15; rel8_3 [ op3_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_3; export *:8 ptr; }
+ead_3: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:8 ptr; }
+ead_3: rel16_3 is mode=12 & reg=15; rel16_3 [ op3_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:8 rel16_3; }
+ead_3: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:8 ptr; }
+ead_3: "@"^(rel16_3) is mode=13 & reg=15; rel16_3 [ op3_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_3; export *:8 ptr; }
+ead_3: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:8 ptr; }
+ead_3: rel32_3 is mode=14 & reg=15; rel32_3 [ op3_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:8 rel32_3; }
+ead_3: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:8 ptr; }
+ead_3: "@"^(rel32_3) is mode=15 & reg=15; rel32_3 [ op3_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_3; export *:8 ptr; }
+ead_3: eaq_b_3[reg] is mode=4 & reg; eaq_b_3 [ pc_off = pc_off + 1; ] { local ptr:4 = eaq_b_3 + (8 * reg); export *:8 ptr; }
+
+# --- Slot 3 value operand (g, size=8, G_floating: 11-bit excess-1024 exponent) ---
+eag_3: "S^#G("^litval^")" is mode67=0 & litval & lit_exp & lit_frac [ pc_off = pc_off + 1; ] { local e:8 = lit_exp; local f:8 = lit_frac; local v:8 = ((1024:8 + e) << 4) | (f << 1); export v; }
+eag_3: reg is mode=5 & reg & regq [ pc_off = pc_off + 1; ] { export regq; }
+eag_3: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:8 reg; }
+eag_3: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 8; export *:8 reg; }
+eag_3: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 8; export *:8 ptr; }
+eag_3: "I^#G("^imm64^")" is mode=8 & reg=15; imm64 [ pc_off = pc_off + 9; ] { export *[const]:8 imm64; }
+eag_3: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:8 tmp; }
+eag_3: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:8 imm32; }
+eag_3: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:8 ptr; }
+eag_3: rel8_3 is mode=10 & reg=15; rel8_3 [ op3_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:8 rel8_3; }
+eag_3: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:8 ptr; }
+eag_3: "@"^(rel8_3) is mode=11 & reg=15; rel8_3 [ op3_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_3; export *:8 ptr; }
+eag_3: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:8 ptr; }
+eag_3: rel16_3 is mode=12 & reg=15; rel16_3 [ op3_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:8 rel16_3; }
+eag_3: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:8 ptr; }
+eag_3: "@"^(rel16_3) is mode=13 & reg=15; rel16_3 [ op3_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_3; export *:8 ptr; }
+eag_3: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:8 ptr; }
+eag_3: rel32_3 is mode=14 & reg=15; rel32_3 [ op3_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:8 rel32_3; }
+eag_3: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:8 ptr; }
+eag_3: "@"^(rel32_3) is mode=15 & reg=15; rel32_3 [ op3_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_3; export *:8 ptr; }
+eag_3: eaq_b_3[reg] is mode=4 & reg; eaq_b_3 [ pc_off = pc_off + 1; ] { local ptr:4 = eaq_b_3 + (8 * reg); export *:8 ptr; }
+
+# --- Slot 3 value operand (h, size=16, H_floating: 15-bit excess-16384 exponent) ---
+eah_3: "S^#H("^litval^")" is mode67=0 & litval & lit_exp & lit_frac [ pc_off = pc_off + 1; ] { local e:4 = lit_exp; local f:4 = lit_frac; local lo:4 = (16384:4 + e) | (f << 29); local v:16 = zext(lo); export v; }
+eah_3: reg is mode=5 & reg & rego [ pc_off = pc_off + 1; ] { export rego; }
+eah_3: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:16 reg; }
+eah_3: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 16; export *:16 reg; }
+eah_3: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 16; export *:16 ptr; }
+eah_3: "I^#H("^o_hi^":"^o_lo^")" is mode=8 & reg=15; o_lo; o_hi & immaloc16_3 [ op3_end = pc_off + 17; pc_off = pc_off + 17; ] { export *[ram]:16 immaloc16_3; }
+eah_3: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:16 tmp; }
+eah_3: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:16 imm32; }
+eah_3: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:16 ptr; }
+eah_3: rel8_3 is mode=10 & reg=15; rel8_3 [ op3_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:16 rel8_3; }
+eah_3: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:16 ptr; }
+eah_3: "@"^(rel8_3) is mode=11 & reg=15; rel8_3 [ op3_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_3; export *:16 ptr; }
+eah_3: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:16 ptr; }
+eah_3: rel16_3 is mode=12 & reg=15; rel16_3 [ op3_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:16 rel16_3; }
+eah_3: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:16 ptr; }
+eah_3: "@"^(rel16_3) is mode=13 & reg=15; rel16_3 [ op3_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_3; export *:16 ptr; }
+eah_3: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:16 ptr; }
+eah_3: rel32_3 is mode=14 & reg=15; rel32_3 [ op3_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:16 rel32_3; }
+eah_3: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:16 ptr; }
+eah_3: "@"^(rel32_3) is mode=15 & reg=15; rel32_3 [ op3_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_3; export *:16 ptr; }
+eah_3: eao_b_3[reg] is mode=4 & reg; eao_b_3 [ pc_off = pc_off + 1; ] { local ptr:4 = eao_b_3 + (16 * reg); export *:16 ptr; }
+# --- Slot 4 PC-relative displacements & immediate-address helpers ---
+rel8_4:  loc is simm8  [ loc = inst_start + op4_end + simm8; ]  { export *[const]:4 loc; }
+rel16_4: loc is simm16 [ loc = inst_start + op4_end + simm16; ] { export *[const]:4 loc; }
+rel32_4: loc is simm32 [ loc = inst_start + op4_end + simm32; ] { export *[const]:4 loc; }
+immaloc1_4: loc is epsilon [ loc = inst_start + op4_end - 1; ] { export *[const]:4 loc; }
+imma1_4: "I^#"^imm8 is imm8 & immaloc1_4 { export immaloc1_4; }
+immaloc2_4: loc is epsilon [ loc = inst_start + op4_end - 2; ] { export *[const]:4 loc; }
+imma2_4: "I^#"^imm16 is imm16 & immaloc2_4 { export immaloc2_4; }
+immaloc4_4: loc is epsilon [ loc = inst_start + op4_end - 4; ] { export *[const]:4 loc; }
+imma4_4: "I^#"^imm32 is imm32 & immaloc4_4 { export immaloc4_4; }
+immaloc8_4: loc is epsilon [ loc = inst_start + op4_end - 8; ] { export *[const]:4 loc; }
+imma8_4: "I^#"^imm64 is imm64 & immaloc8_4 { export immaloc8_4; }
+
+# --- Slot 4 address operand (b, scale=1) ---
+eab_b_4: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eab_b_4: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 1; export reg; }
+eab_b_4: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 1; export ptr; }
+eab_b_4: imma1_4 is mode=8 & reg=15; imma1_4 [ op4_end = pc_off + 2; pc_off = pc_off + 2; ] { export imma1_4; }
+eab_b_4: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export tmp; }
+eab_b_4: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[const]:4 imm32; }
+eab_b_4: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export ptr; }
+eab_b_4: rel8_4 is mode=10 & reg=15; rel8_4 [ op4_end = pc_off + 2; pc_off = pc_off + 2; ] { export rel8_4; }
+eab_b_4: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export ptr; }
+eab_b_4: "@"^(rel8_4) is mode=11 & reg=15; rel8_4 [ op4_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_4; export ptr; }
+eab_b_4: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export ptr; }
+eab_b_4: rel16_4 is mode=12 & reg=15; rel16_4 [ op4_end = pc_off + 3; pc_off = pc_off + 3; ] { export rel16_4; }
+eab_b_4: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export ptr; }
+eab_b_4: "@"^(rel16_4) is mode=13 & reg=15; rel16_4 [ op4_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_4; export ptr; }
+eab_b_4: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export ptr; }
+eab_b_4: rel32_4 is mode=14 & reg=15; rel32_4 [ op4_end = pc_off + 5; pc_off = pc_off + 5; ] { export rel32_4; }
+eab_b_4: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export ptr; }
+eab_b_4: "@"^(rel32_4) is mode=15 & reg=15; rel32_4 [ op4_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_4; export ptr; }
+eab_a_4: eab_b_4 is eab_b_4 { export eab_b_4; }
+eab_a_4: eab_b_4[reg] is mode=4 & reg; eab_b_4 [ pc_off = pc_off + 1; ] { local ptr:4 = eab_b_4 + reg; export ptr; }
+
+# --- Slot 4 address operand (w, scale=2) ---
+eaw_b_4: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eaw_b_4: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 2; export reg; }
+eaw_b_4: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 2; export ptr; }
+eaw_b_4: imma2_4 is mode=8 & reg=15; imma2_4 [ op4_end = pc_off + 3; pc_off = pc_off + 3; ] { export imma2_4; }
+eaw_b_4: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export tmp; }
+eaw_b_4: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[const]:4 imm32; }
+eaw_b_4: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export ptr; }
+eaw_b_4: rel8_4 is mode=10 & reg=15; rel8_4 [ op4_end = pc_off + 2; pc_off = pc_off + 2; ] { export rel8_4; }
+eaw_b_4: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export ptr; }
+eaw_b_4: "@"^(rel8_4) is mode=11 & reg=15; rel8_4 [ op4_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_4; export ptr; }
+eaw_b_4: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export ptr; }
+eaw_b_4: rel16_4 is mode=12 & reg=15; rel16_4 [ op4_end = pc_off + 3; pc_off = pc_off + 3; ] { export rel16_4; }
+eaw_b_4: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export ptr; }
+eaw_b_4: "@"^(rel16_4) is mode=13 & reg=15; rel16_4 [ op4_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_4; export ptr; }
+eaw_b_4: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export ptr; }
+eaw_b_4: rel32_4 is mode=14 & reg=15; rel32_4 [ op4_end = pc_off + 5; pc_off = pc_off + 5; ] { export rel32_4; }
+eaw_b_4: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export ptr; }
+eaw_b_4: "@"^(rel32_4) is mode=15 & reg=15; rel32_4 [ op4_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_4; export ptr; }
+
+# --- Slot 4 address operand (l, scale=4) ---
+eal_b_4: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eal_b_4: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 4; export reg; }
+eal_b_4: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 4; export ptr; }
+eal_b_4: imma4_4 is mode=8 & reg=15; imma4_4 [ op4_end = pc_off + 5; pc_off = pc_off + 5; ] { export imma4_4; }
+eal_b_4: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export tmp; }
+eal_b_4: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[const]:4 imm32; }
+eal_b_4: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export ptr; }
+eal_b_4: rel8_4 is mode=10 & reg=15; rel8_4 [ op4_end = pc_off + 2; pc_off = pc_off + 2; ] { export rel8_4; }
+eal_b_4: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export ptr; }
+eal_b_4: "@"^(rel8_4) is mode=11 & reg=15; rel8_4 [ op4_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_4; export ptr; }
+eal_b_4: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export ptr; }
+eal_b_4: rel16_4 is mode=12 & reg=15; rel16_4 [ op4_end = pc_off + 3; pc_off = pc_off + 3; ] { export rel16_4; }
+eal_b_4: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export ptr; }
+eal_b_4: "@"^(rel16_4) is mode=13 & reg=15; rel16_4 [ op4_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_4; export ptr; }
+eal_b_4: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export ptr; }
+eal_b_4: rel32_4 is mode=14 & reg=15; rel32_4 [ op4_end = pc_off + 5; pc_off = pc_off + 5; ] { export rel32_4; }
+eal_b_4: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export ptr; }
+eal_b_4: "@"^(rel32_4) is mode=15 & reg=15; rel32_4 [ op4_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_4; export ptr; }
+
+# --- Slot 4 address operand (q, scale=8) ---
+eaq_b_4: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eaq_b_4: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 8; export reg; }
+eaq_b_4: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 8; export ptr; }
+eaq_b_4: imma8_4 is mode=8 & reg=15; imma8_4 [ op4_end = pc_off + 9; pc_off = pc_off + 9; ] { export imma8_4; }
+eaq_b_4: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export tmp; }
+eaq_b_4: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[const]:4 imm32; }
+eaq_b_4: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export ptr; }
+eaq_b_4: rel8_4 is mode=10 & reg=15; rel8_4 [ op4_end = pc_off + 2; pc_off = pc_off + 2; ] { export rel8_4; }
+eaq_b_4: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export ptr; }
+eaq_b_4: "@"^(rel8_4) is mode=11 & reg=15; rel8_4 [ op4_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_4; export ptr; }
+eaq_b_4: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export ptr; }
+eaq_b_4: rel16_4 is mode=12 & reg=15; rel16_4 [ op4_end = pc_off + 3; pc_off = pc_off + 3; ] { export rel16_4; }
+eaq_b_4: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export ptr; }
+eaq_b_4: "@"^(rel16_4) is mode=13 & reg=15; rel16_4 [ op4_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_4; export ptr; }
+eaq_b_4: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export ptr; }
+eaq_b_4: rel32_4 is mode=14 & reg=15; rel32_4 [ op4_end = pc_off + 5; pc_off = pc_off + 5; ] { export rel32_4; }
+eaq_b_4: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export ptr; }
+eaq_b_4: "@"^(rel32_4) is mode=15 & reg=15; rel32_4 [ op4_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_4; export ptr; }
+
+# --- Slot 4 value operand (b, size=1, float=False) ---
+eab_4: "S^#"^litval is mode67=0 & litval [ pc_off = pc_off + 1; ] { export *[const]:1 litval; }
+eab_4: reg is mode=5 & reg & regb [ pc_off = pc_off + 1; ] { export regb; }
+eab_4: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:1 reg; }
+eab_4: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 1; export *:1 reg; }
+eab_4: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 1; export *:1 ptr; }
+eab_4: "I^#"^simm8 is mode=8 & reg=15; simm8 [ pc_off = pc_off + 2; ] { export *[const]:1 simm8; }
+eab_4: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:1 tmp; }
+eab_4: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:1 imm32; }
+eab_4: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:1 ptr; }
+eab_4: rel8_4 is mode=10 & reg=15; rel8_4 [ op4_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:1 rel8_4; }
+eab_4: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:1 ptr; }
+eab_4: "@"^(rel8_4) is mode=11 & reg=15; rel8_4 [ op4_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_4; export *:1 ptr; }
+eab_4: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:1 ptr; }
+eab_4: rel16_4 is mode=12 & reg=15; rel16_4 [ op4_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:1 rel16_4; }
+eab_4: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:1 ptr; }
+eab_4: "@"^(rel16_4) is mode=13 & reg=15; rel16_4 [ op4_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_4; export *:1 ptr; }
+eab_4: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:1 ptr; }
+eab_4: rel32_4 is mode=14 & reg=15; rel32_4 [ op4_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:1 rel32_4; }
+eab_4: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:1 ptr; }
+eab_4: "@"^(rel32_4) is mode=15 & reg=15; rel32_4 [ op4_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_4; export *:1 ptr; }
+eab_4: eab_b_4[reg] is mode=4 & reg; eab_b_4 [ pc_off = pc_off + 1; ] { local ptr:4 = eab_b_4 + reg; export *:1 ptr; }
+
+# --- Slot 4 value operand (w, size=2, float=False) ---
+eaw_4: "S^#"^litval is mode67=0 & litval [ pc_off = pc_off + 1; ] { export *[const]:2 litval; }
+eaw_4: reg is mode=5 & reg & regw [ pc_off = pc_off + 1; ] { export regw; }
+eaw_4: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:2 reg; }
+eaw_4: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 2; export *:2 reg; }
+eaw_4: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 2; export *:2 ptr; }
+eaw_4: "I^#"^simm16 is mode=8 & reg=15; simm16 [ pc_off = pc_off + 3; ] { export *[const]:2 simm16; }
+eaw_4: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:2 tmp; }
+eaw_4: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:2 imm32; }
+eaw_4: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:2 ptr; }
+eaw_4: rel8_4 is mode=10 & reg=15; rel8_4 [ op4_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:2 rel8_4; }
+eaw_4: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:2 ptr; }
+eaw_4: "@"^(rel8_4) is mode=11 & reg=15; rel8_4 [ op4_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_4; export *:2 ptr; }
+eaw_4: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:2 ptr; }
+eaw_4: rel16_4 is mode=12 & reg=15; rel16_4 [ op4_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:2 rel16_4; }
+eaw_4: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:2 ptr; }
+eaw_4: "@"^(rel16_4) is mode=13 & reg=15; rel16_4 [ op4_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_4; export *:2 ptr; }
+eaw_4: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:2 ptr; }
+eaw_4: rel32_4 is mode=14 & reg=15; rel32_4 [ op4_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:2 rel32_4; }
+eaw_4: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:2 ptr; }
+eaw_4: "@"^(rel32_4) is mode=15 & reg=15; rel32_4 [ op4_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_4; export *:2 ptr; }
+eaw_4: eaw_b_4[reg] is mode=4 & reg; eaw_b_4 [ pc_off = pc_off + 1; ] { local ptr:4 = eaw_b_4 + (2 * reg); export *:2 ptr; }
+
+# --- Slot 4 value operand (l, size=4, float=False) ---
+eal_4: "S^#"^litval is mode67=0 & litval [ pc_off = pc_off + 1; ] { export *[const]:4 litval; }
+eal_4: reg is mode=5 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eal_4: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:4 reg; }
+eal_4: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 4; export *:4 reg; }
+eal_4: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 4; export *:4 ptr; }
+eal_4: "I^#"^simm32 is mode=8 & reg=15; simm32 [ pc_off = pc_off + 5; ] { export *[const]:4 simm32; }
+eal_4: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:4 tmp; }
+eal_4: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:4 imm32; }
+eal_4: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:4 ptr; }
+eal_4: rel8_4 is mode=10 & reg=15; rel8_4 [ op4_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:4 rel8_4; }
+eal_4: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:4 ptr; }
+eal_4: "@"^(rel8_4) is mode=11 & reg=15; rel8_4 [ op4_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_4; export *:4 ptr; }
+eal_4: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:4 ptr; }
+eal_4: rel16_4 is mode=12 & reg=15; rel16_4 [ op4_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:4 rel16_4; }
+eal_4: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:4 ptr; }
+eal_4: "@"^(rel16_4) is mode=13 & reg=15; rel16_4 [ op4_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_4; export *:4 ptr; }
+eal_4: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:4 ptr; }
+eal_4: rel32_4 is mode=14 & reg=15; rel32_4 [ op4_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:4 rel32_4; }
+eal_4: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:4 ptr; }
+eal_4: "@"^(rel32_4) is mode=15 & reg=15; rel32_4 [ op4_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_4; export *:4 ptr; }
+eal_4: eal_b_4[reg] is mode=4 & reg; eal_b_4 [ pc_off = pc_off + 1; ] { local ptr:4 = eal_b_4 + (4 * reg); export *:4 ptr; }
+
+# --- Slot 4 value operand (q, size=8, float=False) ---
+eaq_4: "S^#"^litval is mode67=0 & litval [ pc_off = pc_off + 1; ] { export *[const]:8 litval; }
+eaq_4: reg is mode=5 & reg & regq [ pc_off = pc_off + 1; ] { export regq; }
+eaq_4: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:8 reg; }
+eaq_4: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 8; export *:8 reg; }
+eaq_4: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 8; export *:8 ptr; }
+eaq_4: "I^#"^simm64 is mode=8 & reg=15; simm64 [ pc_off = pc_off + 9; ] { export *[const]:8 simm64; }
+eaq_4: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:8 tmp; }
+eaq_4: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:8 imm32; }
+eaq_4: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:8 ptr; }
+eaq_4: rel8_4 is mode=10 & reg=15; rel8_4 [ op4_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:8 rel8_4; }
+eaq_4: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:8 ptr; }
+eaq_4: "@"^(rel8_4) is mode=11 & reg=15; rel8_4 [ op4_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_4; export *:8 ptr; }
+eaq_4: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:8 ptr; }
+eaq_4: rel16_4 is mode=12 & reg=15; rel16_4 [ op4_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:8 rel16_4; }
+eaq_4: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:8 ptr; }
+eaq_4: "@"^(rel16_4) is mode=13 & reg=15; rel16_4 [ op4_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_4; export *:8 ptr; }
+eaq_4: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:8 ptr; }
+eaq_4: rel32_4 is mode=14 & reg=15; rel32_4 [ op4_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:8 rel32_4; }
+eaq_4: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:8 ptr; }
+eaq_4: "@"^(rel32_4) is mode=15 & reg=15; rel32_4 [ op4_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_4; export *:8 ptr; }
+eaq_4: eaq_b_4[reg] is mode=4 & reg; eaq_b_4 [ pc_off = pc_off + 1; ] { local ptr:4 = eaq_b_4 + (8 * reg); export *:8 ptr; }
+
+# --- Slot 5 PC-relative displacements & immediate-address helpers ---
+rel8_5:  loc is simm8  [ loc = inst_start + op5_end + simm8; ]  { export *[const]:4 loc; }
+rel16_5: loc is simm16 [ loc = inst_start + op5_end + simm16; ] { export *[const]:4 loc; }
+rel32_5: loc is simm32 [ loc = inst_start + op5_end + simm32; ] { export *[const]:4 loc; }
+immaloc1_5: loc is epsilon [ loc = inst_start + op5_end - 1; ] { export *[const]:4 loc; }
+imma1_5: "I^#"^imm8 is imm8 & immaloc1_5 { export immaloc1_5; }
+immaloc2_5: loc is epsilon [ loc = inst_start + op5_end - 2; ] { export *[const]:4 loc; }
+imma2_5: "I^#"^imm16 is imm16 & immaloc2_5 { export immaloc2_5; }
+immaloc4_5: loc is epsilon [ loc = inst_start + op5_end - 4; ] { export *[const]:4 loc; }
+imma4_5: "I^#"^imm32 is imm32 & immaloc4_5 { export immaloc4_5; }
+immaloc8_5: loc is epsilon [ loc = inst_start + op5_end - 8; ] { export *[const]:4 loc; }
+imma8_5: "I^#"^imm64 is imm64 & immaloc8_5 { export immaloc8_5; }
+immaloc16_5: loc is epsilon [ loc = inst_start + op5_end - 16; ] { export *[const]:4 loc; }
+imma16_5: "I^#"^o_hi^":"^o_lo is o_lo; o_hi & immaloc16_5 { export immaloc16_5; }
+
+# --- Slot 5 address operand (b, scale=1) ---
+eab_b_5: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eab_b_5: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 1; export reg; }
+eab_b_5: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 1; export ptr; }
+eab_b_5: imma1_5 is mode=8 & reg=15; imma1_5 [ op5_end = pc_off + 2; pc_off = pc_off + 2; ] { export imma1_5; }
+eab_b_5: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export tmp; }
+eab_b_5: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[const]:4 imm32; }
+eab_b_5: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export ptr; }
+eab_b_5: rel8_5 is mode=10 & reg=15; rel8_5 [ op5_end = pc_off + 2; pc_off = pc_off + 2; ] { export rel8_5; }
+eab_b_5: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export ptr; }
+eab_b_5: "@"^(rel8_5) is mode=11 & reg=15; rel8_5 [ op5_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_5; export ptr; }
+eab_b_5: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export ptr; }
+eab_b_5: rel16_5 is mode=12 & reg=15; rel16_5 [ op5_end = pc_off + 3; pc_off = pc_off + 3; ] { export rel16_5; }
+eab_b_5: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export ptr; }
+eab_b_5: "@"^(rel16_5) is mode=13 & reg=15; rel16_5 [ op5_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_5; export ptr; }
+eab_b_5: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export ptr; }
+eab_b_5: rel32_5 is mode=14 & reg=15; rel32_5 [ op5_end = pc_off + 5; pc_off = pc_off + 5; ] { export rel32_5; }
+eab_b_5: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export ptr; }
+eab_b_5: "@"^(rel32_5) is mode=15 & reg=15; rel32_5 [ op5_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_5; export ptr; }
+eab_a_5: eab_b_5 is eab_b_5 { export eab_b_5; }
+eab_a_5: eab_b_5[reg] is mode=4 & reg; eab_b_5 [ pc_off = pc_off + 1; ] { local ptr:4 = eab_b_5 + reg; export ptr; }
+
+# --- Slot 5 address operand (w, scale=2) ---
+eaw_b_5: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eaw_b_5: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 2; export reg; }
+eaw_b_5: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 2; export ptr; }
+eaw_b_5: imma2_5 is mode=8 & reg=15; imma2_5 [ op5_end = pc_off + 3; pc_off = pc_off + 3; ] { export imma2_5; }
+eaw_b_5: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export tmp; }
+eaw_b_5: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[const]:4 imm32; }
+eaw_b_5: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export ptr; }
+eaw_b_5: rel8_5 is mode=10 & reg=15; rel8_5 [ op5_end = pc_off + 2; pc_off = pc_off + 2; ] { export rel8_5; }
+eaw_b_5: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export ptr; }
+eaw_b_5: "@"^(rel8_5) is mode=11 & reg=15; rel8_5 [ op5_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_5; export ptr; }
+eaw_b_5: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export ptr; }
+eaw_b_5: rel16_5 is mode=12 & reg=15; rel16_5 [ op5_end = pc_off + 3; pc_off = pc_off + 3; ] { export rel16_5; }
+eaw_b_5: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export ptr; }
+eaw_b_5: "@"^(rel16_5) is mode=13 & reg=15; rel16_5 [ op5_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_5; export ptr; }
+eaw_b_5: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export ptr; }
+eaw_b_5: rel32_5 is mode=14 & reg=15; rel32_5 [ op5_end = pc_off + 5; pc_off = pc_off + 5; ] { export rel32_5; }
+eaw_b_5: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export ptr; }
+eaw_b_5: "@"^(rel32_5) is mode=15 & reg=15; rel32_5 [ op5_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_5; export ptr; }
+
+# --- Slot 5 address operand (l, scale=4) ---
+eal_b_5: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eal_b_5: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 4; export reg; }
+eal_b_5: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 4; export ptr; }
+eal_b_5: imma4_5 is mode=8 & reg=15; imma4_5 [ op5_end = pc_off + 5; pc_off = pc_off + 5; ] { export imma4_5; }
+eal_b_5: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export tmp; }
+eal_b_5: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[const]:4 imm32; }
+eal_b_5: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export ptr; }
+eal_b_5: rel8_5 is mode=10 & reg=15; rel8_5 [ op5_end = pc_off + 2; pc_off = pc_off + 2; ] { export rel8_5; }
+eal_b_5: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export ptr; }
+eal_b_5: "@"^(rel8_5) is mode=11 & reg=15; rel8_5 [ op5_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_5; export ptr; }
+eal_b_5: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export ptr; }
+eal_b_5: rel16_5 is mode=12 & reg=15; rel16_5 [ op5_end = pc_off + 3; pc_off = pc_off + 3; ] { export rel16_5; }
+eal_b_5: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export ptr; }
+eal_b_5: "@"^(rel16_5) is mode=13 & reg=15; rel16_5 [ op5_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_5; export ptr; }
+eal_b_5: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export ptr; }
+eal_b_5: rel32_5 is mode=14 & reg=15; rel32_5 [ op5_end = pc_off + 5; pc_off = pc_off + 5; ] { export rel32_5; }
+eal_b_5: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export ptr; }
+eal_b_5: "@"^(rel32_5) is mode=15 & reg=15; rel32_5 [ op5_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_5; export ptr; }
+
+# --- Slot 5 address operand (q, scale=8) ---
+eaq_b_5: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eaq_b_5: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 8; export reg; }
+eaq_b_5: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 8; export ptr; }
+eaq_b_5: imma8_5 is mode=8 & reg=15; imma8_5 [ op5_end = pc_off + 9; pc_off = pc_off + 9; ] { export imma8_5; }
+eaq_b_5: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export tmp; }
+eaq_b_5: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[const]:4 imm32; }
+eaq_b_5: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export ptr; }
+eaq_b_5: rel8_5 is mode=10 & reg=15; rel8_5 [ op5_end = pc_off + 2; pc_off = pc_off + 2; ] { export rel8_5; }
+eaq_b_5: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export ptr; }
+eaq_b_5: "@"^(rel8_5) is mode=11 & reg=15; rel8_5 [ op5_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_5; export ptr; }
+eaq_b_5: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export ptr; }
+eaq_b_5: rel16_5 is mode=12 & reg=15; rel16_5 [ op5_end = pc_off + 3; pc_off = pc_off + 3; ] { export rel16_5; }
+eaq_b_5: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export ptr; }
+eaq_b_5: "@"^(rel16_5) is mode=13 & reg=15; rel16_5 [ op5_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_5; export ptr; }
+eaq_b_5: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export ptr; }
+eaq_b_5: rel32_5 is mode=14 & reg=15; rel32_5 [ op5_end = pc_off + 5; pc_off = pc_off + 5; ] { export rel32_5; }
+eaq_b_5: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export ptr; }
+eaq_b_5: "@"^(rel32_5) is mode=15 & reg=15; rel32_5 [ op5_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_5; export ptr; }
+
+# --- Slot 5 address operand (o, scale=16) ---
+eao_b_5: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eao_b_5: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 16; export reg; }
+eao_b_5: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 16; export ptr; }
+eao_b_5: imma16_5 is mode=8 & reg=15; imma16_5 [ op5_end = pc_off + 17; pc_off = pc_off + 17; ] { export imma16_5; }
+eao_b_5: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export tmp; }
+eao_b_5: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[const]:4 imm32; }
+eao_b_5: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export ptr; }
+eao_b_5: rel8_5 is mode=10 & reg=15; rel8_5 [ op5_end = pc_off + 2; pc_off = pc_off + 2; ] { export rel8_5; }
+eao_b_5: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export ptr; }
+eao_b_5: "@"^(rel8_5) is mode=11 & reg=15; rel8_5 [ op5_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_5; export ptr; }
+eao_b_5: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export ptr; }
+eao_b_5: rel16_5 is mode=12 & reg=15; rel16_5 [ op5_end = pc_off + 3; pc_off = pc_off + 3; ] { export rel16_5; }
+eao_b_5: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export ptr; }
+eao_b_5: "@"^(rel16_5) is mode=13 & reg=15; rel16_5 [ op5_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_5; export ptr; }
+eao_b_5: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export ptr; }
+eao_b_5: rel32_5 is mode=14 & reg=15; rel32_5 [ op5_end = pc_off + 5; pc_off = pc_off + 5; ] { export rel32_5; }
+eao_b_5: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export ptr; }
+eao_b_5: "@"^(rel32_5) is mode=15 & reg=15; rel32_5 [ op5_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_5; export ptr; }
+
+# --- Slot 5 value operand (w, size=2, float=False) ---
+eaw_5: "S^#"^litval is mode67=0 & litval [ pc_off = pc_off + 1; ] { export *[const]:2 litval; }
+eaw_5: reg is mode=5 & reg & regw [ pc_off = pc_off + 1; ] { export regw; }
+eaw_5: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:2 reg; }
+eaw_5: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 2; export *:2 reg; }
+eaw_5: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 2; export *:2 ptr; }
+eaw_5: "I^#"^simm16 is mode=8 & reg=15; simm16 [ pc_off = pc_off + 3; ] { export *[const]:2 simm16; }
+eaw_5: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:2 tmp; }
+eaw_5: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:2 imm32; }
+eaw_5: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:2 ptr; }
+eaw_5: rel8_5 is mode=10 & reg=15; rel8_5 [ op5_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:2 rel8_5; }
+eaw_5: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:2 ptr; }
+eaw_5: "@"^(rel8_5) is mode=11 & reg=15; rel8_5 [ op5_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_5; export *:2 ptr; }
+eaw_5: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:2 ptr; }
+eaw_5: rel16_5 is mode=12 & reg=15; rel16_5 [ op5_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:2 rel16_5; }
+eaw_5: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:2 ptr; }
+eaw_5: "@"^(rel16_5) is mode=13 & reg=15; rel16_5 [ op5_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_5; export *:2 ptr; }
+eaw_5: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:2 ptr; }
+eaw_5: rel32_5 is mode=14 & reg=15; rel32_5 [ op5_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:2 rel32_5; }
+eaw_5: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:2 ptr; }
+eaw_5: "@"^(rel32_5) is mode=15 & reg=15; rel32_5 [ op5_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_5; export *:2 ptr; }
+eaw_5: eaw_b_5[reg] is mode=4 & reg; eaw_b_5 [ pc_off = pc_off + 1; ] { local ptr:4 = eaw_b_5 + (2 * reg); export *:2 ptr; }
+
+# --- Slot 5 value operand (l, size=4, float=False) ---
+eal_5: "S^#"^litval is mode67=0 & litval [ pc_off = pc_off + 1; ] { export *[const]:4 litval; }
+eal_5: reg is mode=5 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eal_5: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:4 reg; }
+eal_5: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 4; export *:4 reg; }
+eal_5: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 4; export *:4 ptr; }
+eal_5: "I^#"^simm32 is mode=8 & reg=15; simm32 [ pc_off = pc_off + 5; ] { export *[const]:4 simm32; }
+eal_5: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:4 tmp; }
+eal_5: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:4 imm32; }
+eal_5: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:4 ptr; }
+eal_5: rel8_5 is mode=10 & reg=15; rel8_5 [ op5_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:4 rel8_5; }
+eal_5: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:4 ptr; }
+eal_5: "@"^(rel8_5) is mode=11 & reg=15; rel8_5 [ op5_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_5; export *:4 ptr; }
+eal_5: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:4 ptr; }
+eal_5: rel16_5 is mode=12 & reg=15; rel16_5 [ op5_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:4 rel16_5; }
+eal_5: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:4 ptr; }
+eal_5: "@"^(rel16_5) is mode=13 & reg=15; rel16_5 [ op5_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_5; export *:4 ptr; }
+eal_5: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:4 ptr; }
+eal_5: rel32_5 is mode=14 & reg=15; rel32_5 [ op5_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:4 rel32_5; }
+eal_5: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:4 ptr; }
+eal_5: "@"^(rel32_5) is mode=15 & reg=15; rel32_5 [ op5_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_5; export *:4 ptr; }
+eal_5: eal_b_5[reg] is mode=4 & reg; eal_b_5 [ pc_off = pc_off + 1; ] { local ptr:4 = eal_b_5 + (4 * reg); export *:4 ptr; }
+
+# --- Slot 5 value operand (f, size=4, F_floating: 8-bit excess-128 exponent) ---
+eaf_5: "S^#F("^litval^")" is mode67=0 & litval & lit_exp & lit_frac [ pc_off = pc_off + 1; ] { local e:4 = lit_exp; local f:4 = lit_frac; local v:4 = ((128:4 + e) << 7) | (f << 4); export v; }
+eaf_5: reg is mode=5 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eaf_5: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:4 reg; }
+eaf_5: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 4; export *:4 reg; }
+eaf_5: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 4; export *:4 ptr; }
+eaf_5: "I^#F("^imm32^")" is mode=8 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[const]:4 imm32; }
+eaf_5: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:4 tmp; }
+eaf_5: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:4 imm32; }
+eaf_5: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:4 ptr; }
+eaf_5: rel8_5 is mode=10 & reg=15; rel8_5 [ op5_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:4 rel8_5; }
+eaf_5: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:4 ptr; }
+eaf_5: "@"^(rel8_5) is mode=11 & reg=15; rel8_5 [ op5_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_5; export *:4 ptr; }
+eaf_5: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:4 ptr; }
+eaf_5: rel16_5 is mode=12 & reg=15; rel16_5 [ op5_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:4 rel16_5; }
+eaf_5: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:4 ptr; }
+eaf_5: "@"^(rel16_5) is mode=13 & reg=15; rel16_5 [ op5_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_5; export *:4 ptr; }
+eaf_5: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:4 ptr; }
+eaf_5: rel32_5 is mode=14 & reg=15; rel32_5 [ op5_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:4 rel32_5; }
+eaf_5: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:4 ptr; }
+eaf_5: "@"^(rel32_5) is mode=15 & reg=15; rel32_5 [ op5_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_5; export *:4 ptr; }
+eaf_5: eal_b_5[reg] is mode=4 & reg; eal_b_5 [ pc_off = pc_off + 1; ] { local ptr:4 = eal_b_5 + (4 * reg); export *:4 ptr; }
+
+# --- Slot 5 value operand (d, size=8, D_floating: 8-bit excess-128 exponent) ---
+ead_5: "S^#D("^litval^")" is mode67=0 & litval & lit_exp & lit_frac [ pc_off = pc_off + 1; ] { local e:8 = lit_exp; local f:8 = lit_frac; local v:8 = ((128:8 + e) << 7) | (f << 4); export v; }
+ead_5: reg is mode=5 & reg & regq [ pc_off = pc_off + 1; ] { export regq; }
+ead_5: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:8 reg; }
+ead_5: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 8; export *:8 reg; }
+ead_5: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 8; export *:8 ptr; }
+ead_5: "I^#D("^imm64^")" is mode=8 & reg=15; imm64 [ pc_off = pc_off + 9; ] { export *[const]:8 imm64; }
+ead_5: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:8 tmp; }
+ead_5: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:8 imm32; }
+ead_5: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:8 ptr; }
+ead_5: rel8_5 is mode=10 & reg=15; rel8_5 [ op5_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:8 rel8_5; }
+ead_5: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:8 ptr; }
+ead_5: "@"^(rel8_5) is mode=11 & reg=15; rel8_5 [ op5_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_5; export *:8 ptr; }
+ead_5: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:8 ptr; }
+ead_5: rel16_5 is mode=12 & reg=15; rel16_5 [ op5_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:8 rel16_5; }
+ead_5: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:8 ptr; }
+ead_5: "@"^(rel16_5) is mode=13 & reg=15; rel16_5 [ op5_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_5; export *:8 ptr; }
+ead_5: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:8 ptr; }
+ead_5: rel32_5 is mode=14 & reg=15; rel32_5 [ op5_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:8 rel32_5; }
+ead_5: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:8 ptr; }
+ead_5: "@"^(rel32_5) is mode=15 & reg=15; rel32_5 [ op5_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_5; export *:8 ptr; }
+ead_5: eaq_b_5[reg] is mode=4 & reg; eaq_b_5 [ pc_off = pc_off + 1; ] { local ptr:4 = eaq_b_5 + (8 * reg); export *:8 ptr; }
+
+# --- Slot 5 value operand (g, size=8, G_floating: 11-bit excess-1024 exponent) ---
+eag_5: "S^#G("^litval^")" is mode67=0 & litval & lit_exp & lit_frac [ pc_off = pc_off + 1; ] { local e:8 = lit_exp; local f:8 = lit_frac; local v:8 = ((1024:8 + e) << 4) | (f << 1); export v; }
+eag_5: reg is mode=5 & reg & regq [ pc_off = pc_off + 1; ] { export regq; }
+eag_5: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:8 reg; }
+eag_5: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 8; export *:8 reg; }
+eag_5: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 8; export *:8 ptr; }
+eag_5: "I^#G("^imm64^")" is mode=8 & reg=15; imm64 [ pc_off = pc_off + 9; ] { export *[const]:8 imm64; }
+eag_5: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:8 tmp; }
+eag_5: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:8 imm32; }
+eag_5: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:8 ptr; }
+eag_5: rel8_5 is mode=10 & reg=15; rel8_5 [ op5_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:8 rel8_5; }
+eag_5: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:8 ptr; }
+eag_5: "@"^(rel8_5) is mode=11 & reg=15; rel8_5 [ op5_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_5; export *:8 ptr; }
+eag_5: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:8 ptr; }
+eag_5: rel16_5 is mode=12 & reg=15; rel16_5 [ op5_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:8 rel16_5; }
+eag_5: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:8 ptr; }
+eag_5: "@"^(rel16_5) is mode=13 & reg=15; rel16_5 [ op5_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_5; export *:8 ptr; }
+eag_5: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:8 ptr; }
+eag_5: rel32_5 is mode=14 & reg=15; rel32_5 [ op5_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:8 rel32_5; }
+eag_5: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:8 ptr; }
+eag_5: "@"^(rel32_5) is mode=15 & reg=15; rel32_5 [ op5_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_5; export *:8 ptr; }
+eag_5: eaq_b_5[reg] is mode=4 & reg; eaq_b_5 [ pc_off = pc_off + 1; ] { local ptr:4 = eaq_b_5 + (8 * reg); export *:8 ptr; }
+
+# --- Slot 5 value operand (h, size=16, H_floating: 15-bit excess-16384 exponent) ---
+eah_5: "S^#H("^litval^")" is mode67=0 & litval & lit_exp & lit_frac [ pc_off = pc_off + 1; ] { local e:4 = lit_exp; local f:4 = lit_frac; local lo:4 = (16384:4 + e) | (f << 29); local v:16 = zext(lo); export v; }
+eah_5: reg is mode=5 & reg & rego [ pc_off = pc_off + 1; ] { export rego; }
+eah_5: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:16 reg; }
+eah_5: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 16; export *:16 reg; }
+eah_5: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 16; export *:16 ptr; }
+eah_5: "I^#H("^o_hi^":"^o_lo^")" is mode=8 & reg=15; o_lo; o_hi & immaloc16_5 [ op5_end = pc_off + 17; pc_off = pc_off + 17; ] { export *[ram]:16 immaloc16_5; }
+eah_5: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:16 tmp; }
+eah_5: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:16 imm32; }
+eah_5: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:16 ptr; }
+eah_5: rel8_5 is mode=10 & reg=15; rel8_5 [ op5_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:16 rel8_5; }
+eah_5: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:16 ptr; }
+eah_5: "@"^(rel8_5) is mode=11 & reg=15; rel8_5 [ op5_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_5; export *:16 ptr; }
+eah_5: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:16 ptr; }
+eah_5: rel16_5 is mode=12 & reg=15; rel16_5 [ op5_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:16 rel16_5; }
+eah_5: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:16 ptr; }
+eah_5: "@"^(rel16_5) is mode=13 & reg=15; rel16_5 [ op5_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_5; export *:16 ptr; }
+eah_5: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:16 ptr; }
+eah_5: rel32_5 is mode=14 & reg=15; rel32_5 [ op5_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:16 rel32_5; }
+eah_5: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:16 ptr; }
+eah_5: "@"^(rel32_5) is mode=15 & reg=15; rel32_5 [ op5_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_5; export *:16 ptr; }
+eah_5: eao_b_5[reg] is mode=4 & reg; eao_b_5 [ pc_off = pc_off + 1; ] { local ptr:4 = eao_b_5 + (16 * reg); export *:16 ptr; }
+# --- Slot 6 PC-relative displacements & immediate-address helpers ---
+rel8_6:  loc is simm8  [ loc = inst_start + op6_end + simm8; ]  { export *[const]:4 loc; }
+rel16_6: loc is simm16 [ loc = inst_start + op6_end + simm16; ] { export *[const]:4 loc; }
+rel32_6: loc is simm32 [ loc = inst_start + op6_end + simm32; ] { export *[const]:4 loc; }
+immaloc1_6: loc is epsilon [ loc = inst_start + op6_end - 1; ] { export *[const]:4 loc; }
+imma1_6: "I^#"^imm8 is imm8 & immaloc1_6 { export immaloc1_6; }
+immaloc4_6: loc is epsilon [ loc = inst_start + op6_end - 4; ] { export *[const]:4 loc; }
+imma4_6: "I^#"^imm32 is imm32 & immaloc4_6 { export immaloc4_6; }
+
+# --- Slot 6 address operand (b, scale=1) ---
+eab_b_6: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eab_b_6: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 1; export reg; }
+eab_b_6: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 1; export ptr; }
+eab_b_6: imma1_6 is mode=8 & reg=15; imma1_6 [ op6_end = pc_off + 2; pc_off = pc_off + 2; ] { export imma1_6; }
+eab_b_6: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export tmp; }
+eab_b_6: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[const]:4 imm32; }
+eab_b_6: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export ptr; }
+eab_b_6: rel8_6 is mode=10 & reg=15; rel8_6 [ op6_end = pc_off + 2; pc_off = pc_off + 2; ] { export rel8_6; }
+eab_b_6: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export ptr; }
+eab_b_6: "@"^(rel8_6) is mode=11 & reg=15; rel8_6 [ op6_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_6; export ptr; }
+eab_b_6: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export ptr; }
+eab_b_6: rel16_6 is mode=12 & reg=15; rel16_6 [ op6_end = pc_off + 3; pc_off = pc_off + 3; ] { export rel16_6; }
+eab_b_6: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export ptr; }
+eab_b_6: "@"^(rel16_6) is mode=13 & reg=15; rel16_6 [ op6_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_6; export ptr; }
+eab_b_6: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export ptr; }
+eab_b_6: rel32_6 is mode=14 & reg=15; rel32_6 [ op6_end = pc_off + 5; pc_off = pc_off + 5; ] { export rel32_6; }
+eab_b_6: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export ptr; }
+eab_b_6: "@"^(rel32_6) is mode=15 & reg=15; rel32_6 [ op6_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_6; export ptr; }
+eab_a_6: eab_b_6 is eab_b_6 { export eab_b_6; }
+eab_a_6: eab_b_6[reg] is mode=4 & reg; eab_b_6 [ pc_off = pc_off + 1; ] { local ptr:4 = eab_b_6 + reg; export ptr; }
+
+# --- Slot 6 address operand (l, scale=4) ---
+eal_b_6: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eal_b_6: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 4; export reg; }
+eal_b_6: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 4; export ptr; }
+eal_b_6: imma4_6 is mode=8 & reg=15; imma4_6 [ op6_end = pc_off + 5; pc_off = pc_off + 5; ] { export imma4_6; }
+eal_b_6: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export tmp; }
+eal_b_6: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[const]:4 imm32; }
+eal_b_6: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export ptr; }
+eal_b_6: rel8_6 is mode=10 & reg=15; rel8_6 [ op6_end = pc_off + 2; pc_off = pc_off + 2; ] { export rel8_6; }
+eal_b_6: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export ptr; }
+eal_b_6: "@"^(rel8_6) is mode=11 & reg=15; rel8_6 [ op6_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_6; export ptr; }
+eal_b_6: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export ptr; }
+eal_b_6: rel16_6 is mode=12 & reg=15; rel16_6 [ op6_end = pc_off + 3; pc_off = pc_off + 3; ] { export rel16_6; }
+eal_b_6: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export ptr; }
+eal_b_6: "@"^(rel16_6) is mode=13 & reg=15; rel16_6 [ op6_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_6; export ptr; }
+eal_b_6: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export ptr; }
+eal_b_6: rel32_6 is mode=14 & reg=15; rel32_6 [ op6_end = pc_off + 5; pc_off = pc_off + 5; ] { export rel32_6; }
+eal_b_6: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export ptr; }
+eal_b_6: "@"^(rel32_6) is mode=15 & reg=15; rel32_6 [ op6_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_6; export ptr; }
+
+# --- Slot 6 value operand (l, size=4, float=False) ---
+eal_6: "S^#"^litval is mode67=0 & litval [ pc_off = pc_off + 1; ] { export *[const]:4 litval; }
+eal_6: reg is mode=5 & reg [ pc_off = pc_off + 1; ] { export reg; }
+eal_6: (reg) is mode=6 & reg [ pc_off = pc_off + 1; ] { export *:4 reg; }
+eal_6: -(reg) is mode=7 & reg [ pc_off = pc_off + 1; ] { reg = reg - 4; export *:4 reg; }
+eal_6: (reg)+ is mode=8 & reg [ pc_off = pc_off + 1; ] { local ptr:4 = reg; reg = reg + 4; export *:4 ptr; }
+eal_6: "I^#"^simm32 is mode=8 & reg=15; simm32 [ pc_off = pc_off + 5; ] { export *[const]:4 simm32; }
+eal_6: @(reg)+ is mode=9 & reg [ pc_off = pc_off + 1; ] { local tmp:4 = *:4 reg; reg = reg + 4; export *:4 tmp; }
+eal_6: "@#"^imm32 is mode=9 & reg=15; imm32 [ pc_off = pc_off + 5; ] { export *[ram]:4 imm32; }
+eal_6: "B^"^offset8(reg) is mode=10 & reg; offset8 [ pc_off = pc_off + 2; ] { local ptr:4 = reg + sext(offset8); export *:4 ptr; }
+eal_6: rel8_6 is mode=10 & reg=15; rel8_6 [ op6_end = pc_off + 2; pc_off = pc_off + 2; ] { export *:4 rel8_6; }
+eal_6: "@B^"^offset8(reg) is mode=11 & reg; offset8 [ pc_off = pc_off + 2; ] { local oa:4 = reg + sext(offset8); local ptr:4 = *:4 oa; export *:4 ptr; }
+eal_6: "@"^(rel8_6) is mode=11 & reg=15; rel8_6 [ op6_end = pc_off + 2; pc_off = pc_off + 2; ] { local ptr:4 = *:4 rel8_6; export *:4 ptr; }
+eal_6: "W^"^offset16(reg) is mode=12 & reg; offset16 [ pc_off = pc_off + 3; ] { local ptr:4 = reg + sext(offset16); export *:4 ptr; }
+eal_6: rel16_6 is mode=12 & reg=15; rel16_6 [ op6_end = pc_off + 3; pc_off = pc_off + 3; ] { export *:4 rel16_6; }
+eal_6: "@W^"^offset16(reg) is mode=13 & reg; offset16 [ pc_off = pc_off + 3; ] { local oa:4 = reg + sext(offset16); local ptr:4 = *:4 oa; export *:4 ptr; }
+eal_6: "@"^(rel16_6) is mode=13 & reg=15; rel16_6 [ op6_end = pc_off + 3; pc_off = pc_off + 3; ] { local ptr:4 = *:4 rel16_6; export *:4 ptr; }
+eal_6: "L^"^offset32(reg) is mode=14 & reg; offset32 [ pc_off = pc_off + 5; ] { local ptr:4 = reg + offset32; export *:4 ptr; }
+eal_6: rel32_6 is mode=14 & reg=15; rel32_6 [ op6_end = pc_off + 5; pc_off = pc_off + 5; ] { export *:4 rel32_6; }
+eal_6: "@L^"^offset32(reg) is mode=15 & reg; offset32 [ pc_off = pc_off + 5; ] { local oa:4 = reg + offset32; local ptr:4 = *:4 oa; export *:4 ptr; }
+eal_6: "@"^(rel32_6) is mode=15 & reg=15; rel32_6 [ op6_end = pc_off + 5; pc_off = pc_off + 5; ] { local ptr:4 = *:4 rel32_6; export *:4 ptr; }
+eal_6: eal_b_6[reg] is mode=4 & reg; eal_b_6 [ pc_off = pc_off + 1; ] { local ptr:4 = eal_b_6 + (4 * reg); export *:4 ptr; }

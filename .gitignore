@@ -1,5 +1,7 @@
-*~
-vax.sla
-*.pdf
-core.*
-tests/*.out
+build/
+dist/
+lib/
+*.sla
+*.class
+*.log
+.gradle/

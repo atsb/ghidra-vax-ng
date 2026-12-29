@@ -1,0 +1,11 @@
+<opinions>
+    <!-- ELF EM_VAX = 75 (NetBSD/VAX, Linux/VAX executables and .o object files) -->
+    <constraint loader="Executable and Linking Format (ELF)" compilerSpecID="default">
+        <constraint primary="75" processor="VAX" endian="little" size="32" />
+    </constraint>
+    <!-- BSD a.out VAX (MID_VAX = 150, MID_VAX1K = 140) -->
+    <constraint loader="Assembler Output (AOUT)" compilerSpecID="default">
+        <constraint primary="150" processor="VAX" endian="little" size="32" />
+        <constraint primary="140" processor="VAX" endian="little" size="32" />
+    </constraint>
+</opinions>
