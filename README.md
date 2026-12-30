@@ -46,6 +46,12 @@ The goal is simple: **drag a VAX `.EXE`, `.OBJ`, or ELF file into stock Ghidra a
 
 ---
 
+## Proof it works
+
+My decompilation and faithful reverse engineering of the 1987 VAX/VMS roguelike game Doomsday 2000, was done using this.
+
+Doomsday 2000 repo: https://github.com/atsb/DoomsDay2026
+
 ## What's Fixed From Upstream
 
 If you're coming from upstream `kkaempf/ghidra-vax` (`d3655d8`), here's the full list of bugs that were wrecking disassembly and decompilation - all fixed below:
