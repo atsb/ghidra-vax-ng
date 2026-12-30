@@ -83,13 +83,27 @@ public class VmsExeParser {
 
         public String flagsString() {
             List<String> f = new ArrayList<>();
-            if (isGlobal()) f.add("GBL");
-            if (isCopyOnRef()) f.add("CRF");
-            if (isDemandZero()) f.add("DZRO");
-            if (isWritable()) f.add("WRT");
-            if (isFixupVector()) f.add("FIXUPVEC");
-            if (isVector()) f.add("VECTOR");
-            if ((flags & ISD_M_BASED) != 0) f.add("BASED");
+            if (isGlobal()) {
+                f.add("GBL");
+            }
+            if (isCopyOnRef()) {
+                f.add("CRF");
+            }
+            if (isDemandZero()) {
+                f.add("DZRO");
+            }
+            if (isWritable()) {
+                f.add("WRT");
+            }
+            if (isFixupVector()) {
+                f.add("FIXUPVEC");
+            }
+            if (isVector()) {
+                f.add("VECTOR");
+            }
+            if ((flags & ISD_M_BASED) != 0) {
+                f.add("BASED");
+            }
             return String.join("|", f);
         }
     }
@@ -122,8 +136,12 @@ public class VmsExeParser {
         public int gstBlks;
 
         public String imageTypeName() {
-            if (imgType == IHD_K_EXE) return "Executable (EXE)";
-            if (imgType == IHD_K_LIM) return "Shareable Image (SHR)";
+            if (imgType == IHD_K_EXE) {
+                return "Executable (EXE)";
+            }
+            if (imgType == IHD_K_LIM) {
+                return "Shareable Image (SHR)";
+            }
             return "Type " + imgType;
         }
     }
@@ -137,10 +155,16 @@ public class VmsExeParser {
             return false;
         }
         // Reject MZ (PE/DOS) and ELF immediately
-        if (header[0] == 'M' && header[1] == 'Z') return false;
-        if (header[0] == 0x7f && header[1] == 'E' && header[2] == 'L' && header[3] == 'F') return false;
+        if (header[0] == 'M' && header[1] == 'Z') {
+            return false;
+        }
+        if (header[0] == 0x7f && header[1] == 'E' && header[2] == 'L' && header[3] == 'F') {
+            return false;
+        }
         // Reject raw VMS .OBJ (starts with 0x00, 0x00)
-        if (header[0] == 0x00 && header[1] == 0x00) return false;
+        if (header[0] == 0x00 && header[1] == 0x00) {
+            return false;
+        }
 
         int ihdSize = u16(header, 0x00);
         int activOff = u16(header, 0x02);
@@ -158,15 +182,29 @@ public class VmsExeParser {
             return false;
         }
 
-        if (hdrBlkCnt < 1 || hdrBlkCnt > 64) return false;
-        if (imgType != IHD_K_EXE && imgType != IHD_K_LIM) return false;
+        if (hdrBlkCnt < 1 || hdrBlkCnt > 64) {
+            return false;
+        }
+        if (imgType != IHD_K_EXE && imgType != IHD_K_LIM) {
+            return false;
+        }
 
         int maxHdrBytes = hdrBlkCnt * VAX_PAGE_SIZE;
-        if (ihdSize < 0x30 || ihdSize >= maxHdrBytes || (ihdSize & 1) != 0) return false;
-        if (activOff != 0 && (activOff < 0x20 || activOff >= ihdSize)) return false;
-        if (symDbgOff != 0 && (symDbgOff < 0x20 || symDbgOff >= ihdSize)) return false;
-        if (imgIdOff != 0 && (imgIdOff < 0x20 || imgIdOff >= ihdSize)) return false;
-        if (patchOff != 0 && (patchOff < 0x20 || patchOff >= ihdSize)) return false;
+        if (ihdSize < 0x30 || ihdSize >= maxHdrBytes || (ihdSize & 1) != 0) {
+            return false;
+        }
+        if (activOff != 0 && (activOff < 0x20 || activOff >= ihdSize)) {
+            return false;
+        }
+        if (symDbgOff != 0 && (symDbgOff < 0x20 || symDbgOff >= ihdSize)) {
+            return false;
+        }
+        if (imgIdOff != 0 && (imgIdOff < 0x20 || imgIdOff >= ihdSize)) {
+            return false;
+        }
+        if (patchOff != 0 && (patchOff < 0x20 || patchOff >= ihdSize)) {
+            return false;
+        }
 
         return true;
     }
@@ -302,7 +340,9 @@ public class VmsExeParser {
                 pos = ((pos / VAX_PAGE_SIZE) + 1) * VAX_PAGE_SIZE;
                 continue;
             }
-            if (pos + rlen > end) break;
+            if (pos + rlen > end) {
+                break;
+            }
             int recEnd = pos + rlen;
             int rtype = data[pos] & 0xff;
             if (rtype == VmsObjParser.OBJ_C_GSD) {
@@ -317,20 +357,30 @@ public class VmsExeParser {
                         int psIdx = -1;
                         long val = 0;
                         if (isDef) {
-                            if (p + 5 > recEnd) break;
+                            if (p + 5 > recEnd) {
+                                break;
+                            }
                             psIdx = data[p] & 0xff;
                             val = u32(data, p + 1);
                             p += 5;
-                            if (sub == VmsObjParser.GSD_C_EPM) p += 2;
+                            if (sub == VmsObjParser.GSD_C_EPM) {
+                                p += 2;
+                            }
                         }
-                        if (p >= recEnd) break;
+                        if (p >= recEnd) {
+                            break;
+                        }
                         int nlen = data[p++] & 0xff;
-                        if (nlen == 0 || p + nlen > recEnd) break;
+                        if (nlen == 0 || p + nlen > recEnd) {
+                            break;
+                        }
                         String name = new String(data, p, nlen, StandardCharsets.US_ASCII);
                         out.add(new VmsObjParser.Symbol(name, dtype, flags, psIdx, val, isDef, sub == VmsObjParser.GSD_C_EPM));
                         q = p + nlen;
                     } else if (sub == VmsObjParser.GSD_C_PSC) {
-                        if (q + 9 > recEnd) break;
+                        if (q + 9 > recEnd) {
+                            break;
+                        }
                         int nlen = data[q + 8] & 0xff;
                         q = q + 9 + nlen;
                     } else {
@@ -343,12 +393,18 @@ public class VmsExeParser {
     }
 
     private static String readCountedString(byte[] data, int off, int maxLen) {
-        if (off >= data.length) return "";
+        if (off >= data.length) {
+            return "";
+        }
         int len = data[off] & 0xff;
-        if (len == 0 || len > maxLen || off + 1 + len > data.length) return "";
+        if (len == 0 || len > maxLen || off + 1 + len > data.length) {
+            return "";
+        }
         for (int i = 0; i < len; i++) {
             int c = data[off + 1 + i] & 0xff;
-            if (c < 0x20 || c > 0x7e) return "";
+            if (c < 0x20 || c > 0x7e) {
+                return "";
+            }
         }
         return new String(data, off + 1, len, StandardCharsets.US_ASCII).trim();
     }

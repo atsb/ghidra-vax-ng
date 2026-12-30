@@ -1,4 +1,4 @@
-# DEC VAX addressing modes with exact stock-Ghidra per-operand PC-relative tracking
+# DEC VAX addressing modes
 
 # Branch displacements (always the final operand of a branch instruction -> base is inst_next)
 braddr8:  loc is simm8  [ loc = inst_next + simm8; ]  { export *[ram]:4 loc; }

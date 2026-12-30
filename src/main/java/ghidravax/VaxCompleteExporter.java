@@ -171,21 +171,31 @@ public class VaxCompleteExporter extends Exporter {
             String mod = props.getString("VMS Module Name", "");
             String lang = props.getString("VMS Language Processor", "");
             String cdate = props.getString("VMS Creation Date", "");
-            if (!mod.isEmpty())  out.println("; Module:   " + mod);
-            if (!lang.isEmpty()) out.println("; Compiler: " + lang);
-            if (!cdate.isEmpty()) out.println("; Date:     " + cdate);
+            if (!mod.isEmpty()) {
+                out.println("; Module:   " + mod);
+            }
+            if (!lang.isEmpty()) {
+                out.println("; Compiler: " + lang);
+            }
+            if (!cdate.isEmpty()) {
+                out.println("; Date:     " + cdate);
+            }
             out.println("; Procedures: " + funcs.size());
             out.println("; ======================================================================");
             out.println();
 
             for (Function func : funcs) {
-                if (monitor.isCancelled()) break;
+                if (monitor.isCancelled()) {
+                    break;
+                }
                 Address codeStart = func.getEntryPoint();
                 Address maskAddr = codeStart.subtract(2);
                 int mask = 0;
                 try {
                     mask = mem.getShort(maskAddr) & 0xffff;
-                } catch (Exception ignored) {}
+                } catch (Exception ignored) {
+                    // ignored
+                }
 
                 AddressSetView body = func.getBody();
                 long byteSize = body.getNumAddresses() + 2;
@@ -206,7 +216,9 @@ public class VaxCompleteExporter extends Exporter {
 
                 InstructionIterator it = listing.getInstructions(body, true);
                 while (it.hasNext()) {
-                    if (monitor.isCancelled()) break;
+                    if (monitor.isCancelled()) {
+                        break;
+                    }
                     Instruction insn = it.next();
                     Address addr = insn.getAddress();
                     long off = addr.getOffset() - codeBase;
@@ -215,7 +227,9 @@ public class VaxCompleteExporter extends Exporter {
                     String mnem = insn.getMnemonicString();
                     StringBuilder ops = new StringBuilder();
                     for (int i = 0; i < insn.getNumOperands(); i++) {
-                        if (i > 0) ops.append(", ");
+                        if (i > 0) {
+                            ops.append(", ");
+                        }
                         String rep = formatOperand(insn, i, mem, symTab);
                         ops.append(rep);
                     }
@@ -233,9 +247,13 @@ public class VaxCompleteExporter extends Exporter {
                         int idx = 0;
                         while (true) {
                             Data d = listing.getDataAt(tbl.add(idx * 2L));
-                            if (d == null) break;
+                            if (d == null) {
+                                break;
+                            }
                             String c = listing.getComment(CommentType.EOL, d.getAddress());
-                            if (c == null || !c.startsWith(".case[")) break;
+                            if (c == null || !c.startsWith(".case[")) {
+                                break;
+                            }
                             out.printf("           %s%n", c);
                             idx++;
                         }
@@ -312,7 +330,9 @@ public class VaxCompleteExporter extends Exporter {
 
             int idx = 0;
             for (Function func : funcs) {
-                if (monitor.isCancelled()) break;
+                if (monitor.isCancelled()) {
+                    break;
+                }
                 idx++;
                 Address codeStart = func.getEntryPoint();
                 Address maskAddr = codeStart.subtract(2);
@@ -397,7 +417,9 @@ public class VaxCompleteExporter extends Exporter {
             SymbolIterator it = program.getSymbolTable().getAllSymbols(true);
             while (it.hasNext()) {
                 Symbol s = it.next();
-                if (s.isDynamic()) continue;
+                if (s.isDynamic()) {
+                    continue;
+                }
                 Address a = s.getAddress();
                 MemoryBlock b = mem.getBlock(a);
                 String bname = (b != null) ? b.getName() : "";
@@ -479,7 +501,9 @@ public class VaxCompleteExporter extends Exporter {
                 new OutputStreamWriter(new FileOutputStream(csvFile), StandardCharsets.UTF_8)))) {
             out.println("block,psect_offset,address,length,kind,text");
             for (MemoryBlock blk : mem.getBlocks()) {
-                if ("EXTERNAL".equals(blk.getName()) || !blk.isInitialized()) continue;
+                if ("EXTERNAL".equals(blk.getName()) || !blk.isInitialized()) {
+                    continue;
+                }
                 int sz = (int) Math.min(blk.getSize(), 16 * 1024 * 1024);
                 byte[] buf = new byte[sz];
                 try {
@@ -491,7 +515,9 @@ public class VaxCompleteExporter extends Exporter {
                 while (i < buf.length) {
                     if (isPrintable(buf[i])) {
                         int start = i;
-                        while (i < buf.length && isPrintable(buf[i])) i++;
+                        while (i < buf.length && isPrintable(buf[i])) {
+                            i++;
+                        }
                         int len = i - start;
                         if (len >= 4) {
                             String txt = new String(buf, start, Math.min(len, 120), StandardCharsets.US_ASCII);
@@ -517,7 +543,9 @@ public class VaxCompleteExporter extends Exporter {
     }
 
     private static String csv(String s) {
-        if (s == null) return "";
+        if (s == null) {
+            return "";
+        }
         if (s.contains(",") || s.contains("\"") || s.contains("\n") || s.contains("\r")) {
             return "\"" + s.replace("\"", "\"\"") + "\"";
         }

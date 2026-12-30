@@ -144,16 +144,22 @@ public class VmsExeLoader extends AbstractLibrarySupportLoader {
 
         // 2. Apply any embedded Global Symbol Table (GST) symbols
         for (VmsObjParser.Symbol s : img.gstSymbols) {
-            if (!s.isDefined) continue;
+            if (!s.isDefined) {
+                continue;
+            }
             Address a = ram.getAddress(s.value);
-            if (!memory.contains(a)) continue;
+            if (!memory.contains(a)) {
+                continue;
+            }
             try {
                 symTab.createLabel(a, s.name, SourceType.IMPORTED);
                 if (s.isEntryMask) {
                     symTab.createLabel(a, s.name + "_entry", SourceType.IMPORTED);
                     symTab.addExternalEntryPoint(a.add(2));
                 }
-            } catch (Exception ignored) {}
+            } catch (Exception ignored) {
+                // ignored
+            }
         }
 
         // 3. Register Transfer Addresses (IHA$L_TFRADR1..3)
@@ -189,7 +195,9 @@ public class VmsExeLoader extends AbstractLibrarySupportLoader {
         long lo = start.getOffset();
         long hi = lo + size;
         for (long a : addrs) {
-            if (a >= lo && a < hi) return true;
+            if (a >= lo && a < hi) {
+                return true;
+            }
         }
         return false;
     }

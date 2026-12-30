@@ -172,16 +172,36 @@ public class VmsObjParser {
 
         public String flagsString() {
             List<String> f = new ArrayList<>();
-            if ((flags & GPS_M_PIC) != 0) f.add("PIC");
-            if ((flags & GPS_M_LIB) != 0) f.add("LIB");
-            if ((flags & GPS_M_OVR) != 0) f.add("OVR");
-            if ((flags & GPS_M_REL) != 0) f.add("REL");
-            if ((flags & GPS_M_GBL) != 0) f.add("GBL");
-            if ((flags & GPS_M_SHR) != 0) f.add("SHR");
-            if ((flags & GPS_M_EXE) != 0) f.add("EXE");
-            if ((flags & GPS_M_RD)  != 0) f.add("RD");
-            if ((flags & GPS_M_WRT) != 0) f.add("WRT");
-            if ((flags & GPS_M_VEC) != 0) f.add("VEC");
+            if ((flags & GPS_M_PIC) != 0) {
+                f.add("PIC");
+            }
+            if ((flags & GPS_M_LIB) != 0) {
+                f.add("LIB");
+            }
+            if ((flags & GPS_M_OVR) != 0) {
+                f.add("OVR");
+            }
+            if ((flags & GPS_M_REL) != 0) {
+                f.add("REL");
+            }
+            if ((flags & GPS_M_GBL) != 0) {
+                f.add("GBL");
+            }
+            if ((flags & GPS_M_SHR) != 0) {
+                f.add("SHR");
+            }
+            if ((flags & GPS_M_EXE) != 0) {
+                f.add("EXE");
+            }
+            if ((flags & GPS_M_RD)  != 0) {
+                f.add("RD");
+            }
+            if ((flags & GPS_M_WRT) != 0) {
+                f.add("WRT");
+            }
+            if ((flags & GPS_M_VEC) != 0) {
+                f.add("VEC");
+            }
             return String.join("|", f);
         }
     }
@@ -243,8 +263,12 @@ public class VmsObjParser {
                     return symAddrs.getOrDefault(symbolName, 0L);
                 case UNARY: {
                     long a = left.evaluate(psectBases, symAddrs);
-                    if (op == TIR_C_OPR_NEG) return -a;
-                    if (op == TIR_C_OPR_COM) return ~a;
+                    if (op == TIR_C_OPR_NEG) {
+                        return -a;
+                    }
+                    if (op == TIR_C_OPR_COM) {
+                        return ~a;
+                    }
                     return a;
                 }
                 case BINARY: {
@@ -360,18 +384,30 @@ public class VmsObjParser {
     }
 
     private static boolean isRawMhdAt(byte[] buf, int off) {
-        if (off + 12 > buf.length) return false;
+        if (off + 12 > buf.length) {
+            return false;
+        }
         // OBJ$C_HDR (0x00), HDR$C_MHD (0x00), strlvl (0x00), maxrec (typically 0x0200 = 512 or 0x0100..0x0800)
-        if (buf[off] != 0x00 || buf[off + 1] != 0x00) return false;
+        if (buf[off] != 0x00 || buf[off + 1] != 0x00) {
+            return false;
+        }
         int strlvl = buf[off + 2] & 0xff;
-        if (strlvl > 2) return false;
+        if (strlvl > 2) {
+            return false;
+        }
         int maxrec = u16(buf, off + 3);
-        if (maxrec < 64 || maxrec > 8192) return false;
+        if (maxrec < 64 || maxrec > 8192) {
+            return false;
+        }
         int nameLen = buf[off + 5] & 0xff;
-        if (nameLen == 0 || nameLen > 39 || off + 6 + nameLen >= buf.length) return false;
+        if (nameLen == 0 || nameLen > 39 || off + 6 + nameLen >= buf.length) {
+            return false;
+        }
         for (int i = 0; i < nameLen; i++) {
             int c = buf[off + 6 + i] & 0xff;
-            if (c < 0x20 || c > 0x7e) return false;
+            if (c < 0x20 || c > 0x7e) {
+                return false;
+            }
         }
         return true;
     }
@@ -535,7 +571,9 @@ public class VmsObjParser {
                 if (b >= 0x80) {
                     int cnt = 256 - b;
                     pos++;
-                    if (pos + cnt > n) cnt = n - pos;
+                    if (pos + cnt > n) {
+                        cnt = n - pos;
+                    }
                     tir.buf(tir.currentPsect).write((int) tir.currentLoc, data, pos, cnt);
                     tir.currentLoc += cnt;
                     pos += cnt;
@@ -563,7 +601,9 @@ public class VmsObjParser {
     private static int parseMhdRaw(byte[] data, int pos, VmsObject obj) {
         // strlvl(1), maxrec(2), namelen(1), name, verlen(1), ver, [17-byte cdate], [17-byte pdate]
         pos += 3; // skip strlvl + maxrec
-        if (pos >= data.length) return pos;
+        if (pos >= data.length) {
+            return pos;
+        }
         int nlen = data[pos++] & 0xff;
         if (pos + nlen <= data.length) {
             obj.moduleName = new String(data, pos, nlen, StandardCharsets.US_ASCII);
@@ -588,7 +628,9 @@ public class VmsObjParser {
     }
 
     private static void parseHdrRecord(byte[] data, int pos, int end, VmsObject obj) {
-        if (pos >= end) return;
+        if (pos >= end) {
+            return;
+        }
         int sub = data[pos++] & 0xff;
         if (sub == HDR_C_MHD) {
             parseMhdRaw(data, pos, obj);
@@ -608,20 +650,30 @@ public class VmsObjParser {
     }
 
     private static boolean looksLikeGsdSubrecord(byte[] data, int pos, int end) {
-        if (pos >= end) return false;
+        if (pos >= end) {
+            return false;
+        }
         int sub = data[pos] & 0xff;
         if (sub == GSD_C_PSC) {
-            if (pos + 9 > end) return false;
+            if (pos + 9 > end) {
+                return false;
+            }
             int nlen = data[pos + 8] & 0xff;
             return nlen > 0 && pos + 9 + nlen <= end && isAsciiRange(data, pos + 9, nlen);
         }
         if (sub == GSD_C_SYM || sub == GSD_C_EPM || sub == GSD_C_PRO) {
-            if (pos + 5 > end) return false;
+            if (pos + 5 > end) {
+                return false;
+            }
             int flags = u16(data, pos + 2);
             boolean isDef = (flags & GSY_M_DEF) != 0;
             int q = pos + 4 + (isDef ? 5 : 0);
-            if (sub == GSD_C_EPM && isDef) q += 2;
-            if (q >= end) return false;
+            if (sub == GSD_C_EPM && isDef) {
+                q += 2;
+            }
+            if (q >= end) {
+                return false;
+            }
             int nlen = data[q] & 0xff;
             return nlen > 0 && q + 1 + nlen <= end && isAsciiRange(data, q + 1, nlen);
         }
@@ -629,16 +681,22 @@ public class VmsObjParser {
     }
 
     private static int tryParseGsdSubrecord(byte[] data, int pos, int end, VmsObject obj) {
-        if (pos >= end) return -1;
+        if (pos >= end) {
+            return -1;
+        }
         int sub = data[pos] & 0xff;
         switch (sub) {
             case GSD_C_PSC: {
-                if (pos + 9 > end) return -1;
+                if (pos + 9 > end) {
+                    return -1;
+                }
                 int align = data[pos + 1] & 0xff;
                 int flags = u16(data, pos + 2);
                 long alloc = u32(data, pos + 4);
                 int nlen = data[pos + 8] & 0xff;
-                if (nlen == 0 || pos + 9 + nlen > end) return -1;
+                if (nlen == 0 || pos + 9 + nlen > end) {
+                    return -1;
+                }
                 String name = new String(data, pos + 9, nlen, StandardCharsets.US_ASCII);
                 obj.psects.add(new Psect(obj.psects.size(), name, align, flags, alloc));
                 return pos + 9 + nlen;
@@ -651,7 +709,9 @@ public class VmsObjParser {
             case GSD_C_PROW: {
                 boolean widePsect = (sub == GSD_C_SYMW || sub == GSD_C_EPMW || sub == GSD_C_PROW);
                 boolean isEpm = (sub == GSD_C_EPM || sub == GSD_C_EPMW);
-                if (pos + 5 > end) return -1;
+                if (pos + 5 > end) {
+                    return -1;
+                }
                 int dtype = data[pos + 1] & 0xff;
                 int flags = u16(data, pos + 2);
                 boolean isDef = (flags & GSY_M_DEF) != 0;
@@ -660,7 +720,9 @@ public class VmsObjParser {
                 long val = 0;
                 if (isDef) {
                     int psBytes = widePsect ? 2 : 1;
-                    if (q + psBytes + 4 > end) return -1;
+                    if (q + psBytes + 4 > end) {
+                        return -1;
+                    }
                     psIdx = widePsect ? u16(data, q) : (data[q] & 0xff);
                     q += psBytes;
                     val = u32(data, q);
@@ -669,9 +731,13 @@ public class VmsObjParser {
                         q += 2; // skip entry mask word stored in GSD_C_EPM
                     }
                 }
-                if (q >= end) return -1;
+                if (q >= end) {
+                    return -1;
+                }
                 int nlen = data[q++] & 0xff;
-                if (nlen == 0 || q + nlen > end) return -1;
+                if (nlen == 0 || q + nlen > end) {
+                    return -1;
+                }
                 String name = new String(data, q, nlen, StandardCharsets.US_ASCII);
                 obj.symbols.add(new Symbol(name, dtype, flags, psIdx, val, isDef, isEpm));
                 if (!isDef) {
@@ -682,11 +748,17 @@ public class VmsObjParser {
             case GSD_C_LSY:
             case GSD_C_LEPM:
             case GSD_C_LPRO: {
-                if (pos + 7 > end) return -1;
+                if (pos + 7 > end) {
+                    return -1;
+                }
                 int flags = u16(data, pos + 2);
                 int q = pos + 6; // env(2) + flags(2) + ...
-                if ((flags & GSY_M_DEF) != 0) q += 6;
-                if (q >= end) return -1;
+                if ((flags & GSY_M_DEF) != 0) {
+                    q += 6;
+                }
+                if (q >= end) {
+                    return -1;
+                }
                 int nlen = data[q++] & 0xff;
                 return (q + nlen <= end) ? (q + nlen) : -1;
             }
@@ -703,7 +775,9 @@ public class VmsObjParser {
             if (b >= 0x80) {
                 int cnt = 256 - b;
                 pos++;
-                if (pos + cnt > end) cnt = end - pos;
+                if (pos + cnt > end) {
+                    cnt = end - pos;
+                }
                 tir.buf(tir.currentPsect).write((int) tir.currentLoc, data, pos, cnt);
                 tir.currentLoc += cnt;
                 pos += cnt;
@@ -876,7 +950,9 @@ public class VmsObjParser {
     }
 
     private static void parseEomRecord(byte[] data, int pos, int end, VmsObject obj, boolean widePsect) {
-        if (pos + 2 > end) return;
+        if (pos + 2 > end) {
+            return;
+        }
         obj.eomSeverity = data[pos + 1] & 0xff;
         int need = widePsect ? 8 : 7;
         if (pos + need <= end) {
@@ -1004,8 +1080,12 @@ public class VmsObjParser {
 
     public static String formatVaxFFloat(int rawLe32) {
         BigDecimal bd = decodeVaxFFloatExact(rawLe32);
-        if (bd == null) return "RESERVED_OPERAND";
-        if (bd.signum() == 0) return "0.0";
+        if (bd == null) {
+            return "RESERVED_OPERAND";
+        }
+        if (bd.signum() == 0) {
+            return "0.0";
+        }
         return bd.round(new MathContext(8)).stripTrailingZeros().toString();
     }
 
@@ -1024,8 +1104,12 @@ public class VmsObjParser {
 
     public static String formatVaxDFloat(long rawLe64) {
         BigDecimal bd = decodeVaxDFloatExact(rawLe64);
-        if (bd == null) return "RESERVED_OPERAND";
-        if (bd.signum() == 0) return "0.0";
+        if (bd == null) {
+            return "RESERVED_OPERAND";
+        }
+        if (bd.signum() == 0) {
+            return "0.0";
+        }
         return bd.round(new MathContext(18)).stripTrailingZeros().toString();
     }
 
@@ -1043,8 +1127,12 @@ public class VmsObjParser {
 
     public static String formatVaxGFloat(long rawLe64) {
         BigDecimal bd = decodeVaxGFloatExact(rawLe64);
-        if (bd == null) return "RESERVED_OPERAND";
-        if (bd.signum() == 0) return "0.0";
+        if (bd == null) {
+            return "RESERVED_OPERAND";
+        }
+        if (bd.signum() == 0) {
+            return "0.0";
+        }
         return bd.round(new MathContext(16)).stripTrailingZeros().toString();
     }
 
@@ -1066,8 +1154,12 @@ public class VmsObjParser {
 
     public static String formatVaxHFloat(long lo64, long hi64) {
         BigDecimal bd = decodeVaxHFloatExact(lo64, hi64);
-        if (bd == null) return "RESERVED_OPERAND";
-        if (bd.signum() == 0) return "0.0";
+        if (bd == null) {
+            return "RESERVED_OPERAND";
+        }
+        if (bd.signum() == 0) {
+            return "0.0";
+        }
         return bd.round(new MathContext(35)).stripTrailingZeros().toString();
     }
 
@@ -1081,15 +1173,21 @@ public class VmsObjParser {
                 regs.add("R" + i);
             }
         }
-        if ((mask & 0x4000) != 0) regs.add("IV");
-        if ((mask & 0x8000) != 0) regs.add("DV");
+        if ((mask & 0x4000) != 0) {
+            regs.add("IV");
+        }
+        if ((mask & 0x8000) != 0) {
+            regs.add("DV");
+        }
         return regs.isEmpty() ? "none" : String.join(", ", regs);
     }
 
     private static boolean isAsciiRange(byte[] buf, int off, int len) {
         for (int i = 0; i < len; i++) {
             int c = buf[off + i] & 0xff;
-            if (c < 0x20 || c > 0x7e) return false;
+            if (c < 0x20 || c > 0x7e) {
+                return false;
+            }
         }
         return true;
     }

@@ -148,7 +148,9 @@ public class VmsObjLoader extends AbstractLibrarySupportLoader {
         for (VmsObjParser.Relocation rel : obj.relocations) {
             monitor.checkCancelled();
             byte[] buf = psectBytes.get(rel.psectIndex);
-            if (buf == null) continue;
+            if (buf == null) {
+                continue;
+            }
             long relBase = psectBases.getOrDefault(rel.psectIndex, 0L);
             long relVa = relBase + rel.offset;
             long targetVa = rel.expr.evaluate(psectBases, symAddrs);
@@ -306,14 +308,18 @@ public class VmsObjLoader extends AbstractLibrarySupportLoader {
 
         // 7. Create symbols for defined GSD symbols
         for (VmsObjParser.Symbol s : obj.symbols) {
-            if (!s.isDefined || !psectBases.containsKey(s.psectIndex)) continue;
+            if (!s.isDefined || !psectBases.containsKey(s.psectIndex)) {
+                continue;
+            }
             Address addr = ram.getAddress(psectBases.get(s.psectIndex) + s.value);
             try {
                 symTab.createLabel(addr, s.name, SourceType.IMPORTED);
                 if (s.isEntryMask) {
                     symTab.addExternalEntryPoint(addr.add(2));
                 }
-            } catch (Exception ignored) {}
+            } catch (Exception ignored) {
+                // ignored
+            }
         }
 
         // 8. Mark EOM transfer address (entry point)

@@ -128,7 +128,9 @@ public class VaxCaseTableAnalyzer extends AbstractAnalyzer {
                         if (listing.getDataAt(entryAddr) == null) {
                             try {
                                 listing.createData(entryAddr, SignedWordDataType.dataType);
-                            } catch (Exception ignored) {}
+                            } catch (Exception ignored) {
+                                // ignored
+                            }
                         }
                         listing.setComment(entryAddr, CommentType.EOL,
                             String.format(".case[%d] -> %s (disp=%+d)", base + i, target, disp));
@@ -136,7 +138,9 @@ public class VaxCaseTableAnalyzer extends AbstractAnalyzer {
                         uniqueTargets.add(target);
                         refMgr.addMemoryReference(insn.getAddress(), target,
                             RefType.COMPUTED_JUMP, SourceType.ANALYSIS, Reference.MNEMONIC);
-                    } catch (Exception ignored) {}
+                    } catch (Exception ignored) {
+                        // ignored
+                    }
                 }
 
                 // Default / out-of-range target immediately after table
@@ -162,12 +166,16 @@ public class VaxCaseTableAnalyzer extends AbstractAnalyzer {
                 if (func != null && !targets.isEmpty()) {
                     try {
                         CreateFunctionCmd.fixupFunctionBody(program, func, monitor);
-                    } catch (Exception ignored) {}
+                    } catch (Exception ignored) {
+                        // ignored
+                    }
                     try {
                         ArrayList<Address> overrideList = new ArrayList<>(uniqueTargets);
                         JumpTable jt = new JumpTable(insn.getAddress(), overrideList, true, 0);
                         jt.writeOverride(func);
-                    } catch (Exception ignored) {}
+                    } catch (Exception ignored) {
+                        // ignored
+                    }
                 }
 
                 insn.setComment(CommentType.EOL,
@@ -179,7 +187,9 @@ public class VaxCaseTableAnalyzer extends AbstractAnalyzer {
     }
 
     private Long extractConstantOperand(Instruction insn, int opIdx) {
-        if (insn.getNumOperands() <= opIdx) return null;
+        if (insn.getNumOperands() <= opIdx) {
+            return null;
+        }
         for (Object o : insn.getOpObjects(opIdx)) {
             if (o instanceof Scalar) {
                 return ((Scalar) o).getSignedValue();

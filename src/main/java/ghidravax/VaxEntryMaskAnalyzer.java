@@ -82,9 +82,13 @@ public class VaxEntryMaskAnalyzer extends AbstractAnalyzer {
             monitor.checkCancelled();
             Symbol sym = syms.next();
             Address a = sym.getAddress();
-            if (!a.isMemoryAddress()) continue;
+            if (!a.isMemoryAddress()) {
+                continue;
+            }
             MemoryBlock blk = mem.getBlock(a);
-            if (blk == null || !blk.isExecute()) continue;
+            if (blk == null || !blk.isExecute()) {
+                continue;
+            }
             if (sym.getName().endsWith("_entry") || sym.getName().startsWith("entry_")) {
                 workQueue.add(a);
             }
@@ -102,7 +106,9 @@ public class VaxEntryMaskAnalyzer extends AbstractAnalyzer {
             while (!workQueue.isEmpty()) {
                 monitor.checkCancelled();
                 Address entryAddr = workQueue.poll();
-                if (!processedEntries.add(entryAddr)) continue;
+                if (!processedEntries.add(entryAddr)) {
+                    continue;
+                }
                 if (defineVaxProcedure(program, entryAddr, codeBase, monitor)) {
                     changed = true;
                 }
@@ -181,12 +187,16 @@ public class VaxEntryMaskAnalyzer extends AbstractAnalyzer {
                 if (sym != null && !sym.isDynamic() && !sym.getName().startsWith("DAT_")) {
                     try {
                         f.setName(sym.getName().replace("_entry", ""), SourceType.ANALYSIS);
-                    } catch (Exception ignored) {}
+                    } catch (Exception ignored) {
+                        // ignored
+                    }
                 } else if (codeBlock != null && codeBlock.contains(entryMaskAddr)) {
                     long psectOff = entryMaskAddr.getOffset() - codeBase;
                     try {
                         f.setName(String.format("proc_%05x", psectOff), SourceType.ANALYSIS);
-                    } catch (Exception ignored) {}
+                    } catch (Exception ignored) {
+                        // ignored
+                    }
                 }
             }
         }
@@ -223,7 +233,9 @@ public class VaxEntryMaskAnalyzer extends AbstractAnalyzer {
             if (listing.getDataAt(entryAddr) == null) {
                 try {
                     listing.createData(entryAddr, WordDataType.dataType);
-                } catch (Exception ignored) {}
+                } catch (Exception ignored) {
+                    // ignored
+                }
             }
 
             String regList = VmsObjParser.decodeEntryMask(mask);
@@ -269,7 +281,9 @@ public class VaxEntryMaskAnalyzer extends AbstractAnalyzer {
     }
 
     private Address resolveCallTarget(Instruction insn, Memory mem) {
-        if (insn.getNumOperands() < 2) return null;
+        if (insn.getNumOperands() < 2) {
+            return null;
+        }
         Object[] objs = insn.getOpObjects(1);
         for (Object o : objs) {
             if (o instanceof Address) {
@@ -278,16 +292,22 @@ public class VaxEntryMaskAnalyzer extends AbstractAnalyzer {
             if (o instanceof Scalar) {
                 long v = ((Scalar) o).getUnsignedValue();
                 Address a = insn.getAddress().getNewAddress(v);
-                if (mem.contains(a)) return a;
+                if (mem.contains(a)) {
+                    return a;
+                }
             }
         }
         return null;
     }
 
     private Address resolveDirectOperandTarget(Instruction insn, int opIndex, Memory mem) {
-        if (insn.getNumOperands() <= opIndex) return null;
+        if (insn.getNumOperands() <= opIndex) {
+            return null;
+        }
         Object[] objs = insn.getOpObjects(opIndex);
-        if (objs.length != 1) return null;
+        if (objs.length != 1) {
+            return null;
+        }
         Object o = objs[0];
         if (o instanceof Address) {
             return (Address) o;
@@ -295,7 +315,9 @@ public class VaxEntryMaskAnalyzer extends AbstractAnalyzer {
         if (o instanceof Scalar) {
             long v = ((Scalar) o).getUnsignedValue();
             Address a = insn.getAddress().getNewAddress(v);
-            if (mem.contains(a)) return a;
+            if (mem.contains(a)) {
+                return a;
+            }
         }
         return null;
     }
@@ -316,7 +338,9 @@ public class VaxEntryMaskAnalyzer extends AbstractAnalyzer {
     }
 
     private void annotateVaxFloatLiterals(Instruction insn) {
-        if (insn.getComment(CommentType.EOL) != null) return;
+        if (insn.getComment(CommentType.EOL) != null) {
+            return;
+        }
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < insn.getNumOperands(); i++) {
             String rep = insn.getDefaultOperandRepresentation(i);
@@ -326,37 +350,53 @@ public class VaxEntryMaskAnalyzer extends AbstractAnalyzer {
                     try {
                         int lit = Integer.decode(rep.substring(5, rep.length() - 1));
                         double val = VmsObjParser.decodeVaxShortFloat(lit);
-                        if (sb.length() > 0) sb.append(", ");
+                        if (sb.length() > 0) {
+                            sb.append(", ");
+                        }
                         sb.append(String.format("%c_FLOAT=%g", fmt, val));
-                    } catch (Exception ignored) {}
+                    } catch (Exception ignored) {
+                        // ignored
+                    }
                 }
             } else if (rep.length() > 6 && rep.startsWith("I^#") && rep.endsWith(")")) {
                 char fmt = rep.charAt(3);
-                if (rep.charAt(4) != '(') continue;
+                if (rep.charAt(4) != '(') {
+                    continue;
+                }
                 String inner = rep.substring(5, rep.length() - 1);
                 try {
                     if (fmt == 'F') {
                         long raw = Long.decode(inner);
-                        if (sb.length() > 0) sb.append(", ");
+                        if (sb.length() > 0) {
+                            sb.append(", ");
+                        }
                         sb.append("F_FLOAT=").append(VmsObjParser.formatVaxFFloat((int) raw));
                     } else if (fmt == 'D') {
                         long raw = parseUnsignedLong(inner);
-                        if (sb.length() > 0) sb.append(", ");
+                        if (sb.length() > 0) {
+                            sb.append(", ");
+                        }
                         sb.append("D_FLOAT=").append(VmsObjParser.formatVaxDFloat(raw));
                     } else if (fmt == 'G') {
                         long raw = parseUnsignedLong(inner);
-                        if (sb.length() > 0) sb.append(", ");
+                        if (sb.length() > 0) {
+                            sb.append(", ");
+                        }
                         sb.append("G_FLOAT=").append(VmsObjParser.formatVaxGFloat(raw));
                     } else if (fmt == 'H') {
                         int colon = inner.indexOf(':');
                         if (colon > 0) {
                             long hi64 = parseUnsignedLong(inner.substring(0, colon));
                             long lo64 = parseUnsignedLong(inner.substring(colon + 1));
-                            if (sb.length() > 0) sb.append(", ");
+                            if (sb.length() > 0) {
+                                sb.append(", ");
+                            }
                             sb.append("H_FLOAT=").append(VmsObjParser.formatVaxHFloat(lo64, hi64));
                         }
                     }
-                } catch (Exception ignored) {}
+                } catch (Exception ignored) {
+                    // ignored
+                }
             }
         }
         if (sb.length() > 0) {

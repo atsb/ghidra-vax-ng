@@ -62,7 +62,9 @@ public class VaxSelfContainedTest {
 
     private static PseudoInstruction disasm(Language lang, long va, int... rawBytes) throws Exception {
         byte[] bytes = new byte[rawBytes.length];
-        for (int i = 0; i < rawBytes.length; i++) bytes[i] = (byte) rawBytes[i];
+        for (int i = 0; i < rawBytes.length; i++) {
+            bytes[i] = (byte) rawBytes[i];
+        }
         Address addr = lang.getDefaultSpace().getAddress(va);
         MemBuffer buf = new ByteMemBufferImpl(addr, bytes, false);
         ProcessorContextImpl ctx = new ProcessorContextImpl(lang);
@@ -158,12 +160,25 @@ public class VaxSelfContainedTest {
         // Long (>63 byte) EMODH with 3x 128-bit immediates + 2x PC-rel long displacements (tests 7-bit vax_ctx)
         int[] longEmodh = new int[68];
         int p = 0;
-        longEmodh[p++] = 0xfd; longEmodh[p++] = 0x74; // EMODH
-        longEmodh[p++] = 0x8f; for (int k = 0; k < 16; k++) longEmodh[p++] = k; // op1: 17 bytes
-        longEmodh[p++] = 0x8f; longEmodh[p++] = 0x01; longEmodh[p++] = 0x00;    // op2: 3 bytes
-        longEmodh[p++] = 0x8f; for (int k = 0; k < 16; k++) longEmodh[p++] = k; // op3: 17 bytes
-        longEmodh[p++] = 0xef; longEmodh[p++] = 0x10; longEmodh[p++] = 0; longEmodh[p++] = 0; longEmodh[p++] = 0; // op4: 5 bytes
-        longEmodh[p++] = 0xef; longEmodh[p++] = 0x20; longEmodh[p++] = 0; longEmodh[p++] = 0; longEmodh[p++] = 0; // op5: 5 bytes
+        longEmodh[p++] = 0xfd;
+        longEmodh[p++] = 0x74; // EMODH
+        longEmodh[p++] = 0x8f;
+        for (int k = 0; k < 16; k++) longEmodh[p++] = k; // op1: 17 bytes
+        longEmodh[p++] = 0x8f;
+        longEmodh[p++] = 0x01;
+        longEmodh[p++] = 0x00; // op2: 3 bytes
+        longEmodh[p++] = 0x8f;
+        for (int k = 0; k < 16; k++) longEmodh[p++] = k; // op3: 17 bytes
+        longEmodh[p++] = 0xef;
+        longEmodh[p++] = 0x10;
+        longEmodh[p++] = 0;
+        longEmodh[p++] = 0;
+        longEmodh[p++] = 0; // op4: 5 bytes
+        longEmodh[p++] = 0xef;
+        longEmodh[p++] = 0x20;
+        longEmodh[p++] = 0;
+        longEmodh[p++] = 0;
+        longEmodh[p++] = 0; // op5: 5 bytes
         int[] emodhTrim = new int[p];
         System.arraycopy(longEmodh, 0, emodhTrim, 0, p);
         PseudoInstruction iLong = disasm(lang, 0x1000, emodhTrim);
@@ -217,7 +232,9 @@ public class VaxSelfContainedTest {
     private static PcodeThread<byte[]> runCode(Language lang, long pc, int... rawBytes) {
         PcodeEmulator emu = new PcodeEmulator(lang);
         byte[] bytes = new byte[rawBytes.length];
-        for (int i = 0; i < rawBytes.length; i++) bytes[i] = (byte) rawBytes[i];
+        for (int i = 0; i < rawBytes.length; i++) {
+            bytes[i] = (byte) rawBytes[i];
+        }
         emu.getSharedState().setVar(lang.getDefaultSpace(), pc, bytes.length, true, bytes);
         PcodeThread<byte[]> thread = emu.newThread();
         thread.overrideCounter(lang.getDefaultSpace().getAddress(pc));
@@ -228,14 +245,18 @@ public class VaxSelfContainedTest {
         Register r = lang.getRegister(name);
         byte[] b = t.getState().getVar(r, PcodeExecutorState.Reason.INSPECT);
         long v = 0;
-        for (int i = Math.min(b.length, 8) - 1; i >= 0; i--) v = (v << 8) | (b[i] & 0xffL);
+        for (int i = Math.min(b.length, 8) - 1; i >= 0; i--) {
+            v = (v << 8) | (b[i] & 0xffL);
+        }
         return v;
     }
 
     private static void setReg(Language lang, PcodeThread<byte[]> t, String name, long val) {
         Register r = lang.getRegister(name);
         byte[] b = new byte[r.getMinimumByteSize()];
-        for (int i = 0; i < b.length; i++) b[i] = (byte) ((val >>> (8 * i)) & 0xff);
+        for (int i = 0; i < b.length; i++) {
+            b[i] = (byte) ((val >>> (8 * i)) & 0xff);
+        }
         t.getState().setVar(r, b);
     }
 
@@ -429,8 +450,10 @@ public class VaxSelfContainedTest {
         bb.putShort(0x04, (short) 0x40);  // IHD$W_SYMDBGOFF -> IHS at 0x40
         bb.putShort(0x06, (short) 0x50);  // IHD$W_IMGIDOFF -> IHI at 0x50
         bb.putShort(0x08, (short) 0x00);  // IHD$W_PATCHOFF
-        exe[0x0A] = '0'; exe[0x0B] = '2'; // Major ID "02"
-        exe[0x0C] = '0'; exe[0x0D] = '5'; // Minor ID "05"
+        exe[0x0A] = '0';
+        exe[0x0B] = '2'; // Major ID "02"
+        exe[0x0C] = '0';
+        exe[0x0D] = '5'; // Minor ID "05"
         exe[0x10] = 1;                    // IHD$B_HDRBLKCNT = 1
         exe[0x11] = 1;                    // IHD$B_IMGTYPE = EXE
 
@@ -476,8 +499,11 @@ public class VaxSelfContainedTest {
         bb.putShort(0xF4, (short) 0);
 
         // Code block at VBN 2 (offset 0x200): mask=0x0004, MOVL #1, R0, RET
-        exe[0x200] = 0x04; exe[0x201] = 0x00;
-        exe[0x202] = (byte) 0xd0; exe[0x203] = 0x01; exe[0x204] = 0x50;
+        exe[0x200] = 0x04;
+        exe[0x201] = 0x00;
+        exe[0x202] = (byte) 0xd0;
+        exe[0x203] = 0x01;
+        exe[0x204] = 0x50;
         exe[0x205] = 0x04;
 
         // Embedded GST at VBN 3 (offset 0x400): RMS record containing OBJ$C_GSD + GSD$C_SYM (MY_FUNC = 0x200)
@@ -514,7 +540,9 @@ public class VaxSelfContainedTest {
         out.write(rec.length & 0xff);
         out.write((rec.length >> 8) & 0xff);
         out.write(rec, 0, rec.length);
-        if ((rec.length & 1) != 0) out.write(0);
+        if ((rec.length & 1) != 0) {
+            out.write(0);
+        }
     }
 
     private static byte[] concat(byte[] a, byte[] b) {

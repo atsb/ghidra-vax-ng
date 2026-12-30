@@ -1,6 +1,5 @@
 # Complete DEC VAX Instruction Set (all 248 valid 1-byte + 2-byte 0xFD/0xFE opcodes)
-# Every instruction seeds pc_off=1 (or 2 for 2-byte opcodes) so per-operand
-# PC-relative addressing works cleanly on stock Ghidra with zero core patches.
+# Every instruction seeds pc_off=1 (or 2 for 2-byte opcodes).
 
 #=========================================================================
 # Integer Arithmetic and Logical Instructions
